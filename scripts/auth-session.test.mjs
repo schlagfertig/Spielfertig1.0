@@ -341,10 +341,23 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v87"), "service worker cache bumped to v87");
-  assert(!swSrc.includes("spielfertig-v86"), "does not reuse the previous cache name");
-  assert(!swSrc.includes("spielfertig-v85"), "does not reuse the older cache name");
+  assert(swSrc.includes("spielfertig-v88"), "service worker cache bumped to v88");
+  assert(!swSrc.includes("spielfertig-v87"), "does not reuse the previous cache name");
+  assert(!swSrc.includes("spielfertig-v86"), "does not reuse the older cache name");
   assert(!swSrc.includes("spielfertig-v84"), "does not reuse the open logo PR cache name");
+
+  const overviewSrc = readFileSync(new URL("../src/overview.jsx", import.meta.url), "utf8");
+  const rowSrc = readFileSync(new URL("../src/songRow.jsx", import.meta.url), "utf8");
+  const sharedSrc = readFileSync(new URL("../src/shared.jsx", import.meta.url), "utf8");
+  const editorSrc = readFileSync(new URL("../src/playlistEditor.jsx", import.meta.url), "utf8");
+  assert(overviewSrc.includes("localStorage"), "personal notes stay in localStorage");
+  assert(!overviewSrc.includes("sb."), "overview does not touch the database client");
+  assert(overviewSrc.includes("Meine Notiz"), "personal note is labeled");
+  assert(overviewSrc.includes("nur auf diesem Gerät"), "device-only hint is present");
+  assert(sharedSrc.includes('useState("overview")'), "shared setlist opens on the overview");
+  assert(editorSrc.includes('label="Übersicht"'), "editor has an Übersicht button");
+  assert(rowSrc.includes("fmtDuration(songDuration(song))"), "editor row shows the duration");
+  assert(!rowSrc.includes("formatDuration("), "editor row does not print the duration twice");
 
   assert(setDrummerName([{ playlist_id: 4, set_name: "Set 1", drummer: " Ron " }], 4, "Set 1") === "Ron", "set drummer name is trimmed");
   assert(setDrummerName([{ playlist_id: 4, set_name: "Set 1", drummer: "   " }], 4, "Set 1") === "", "blank set drummer counts as unset");

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { C, sb, SETS, encodeShare, fmtDuration, setDrummerName } from "./core";
 import { songDuration } from "./chart";
 import { Btn, Field, SealLine, Spinner, useIsNarrow, useSwipeBack, ToolTile } from "./ui";
@@ -7,11 +7,17 @@ import { exportPDF } from "./songPdf";
 import { GigMode } from "./gigMode";
 import { parseSetlistText, matchParsedSongs } from "./playlistImport";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
+import { SetlistOverview, joinSetlist } from "./overview";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
 
-function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, bandName, bandId, canEdit, canManage, show, theme, toggleTheme, startInGig, onWideEditor }) {
-  useSwipeBack(onBack);
+function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, bandName, bandId, canEdit, canManage, show, theme, toggleTheme, startInGig, onWideEditor, gig }) {
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const leaveEditor = useCallback(() => {
+    if (overviewOpen) setOverviewOpen(false);
+    else if (onBack) onBack();
+  }, [overviewOpen, onBack]);
+  useSwipeBack(leaveEditor);
   const [activeSet, setActiveSet] = useState("Set 1");
   const [search, setSearch]       = useState("");
   const [poolSearch, setPoolSearch] = useState("");
@@ -235,6 +241,20 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     return () => onWideEditor(false);
   }, [desktop, gigMode, onWideEditor]);
 
+  if (overviewOpen) {
+    return (
+      <SetlistOverview
+        playlist={playlist}
+        bandName={bandName}
+        gigName={(gig && gig.name) || playlist.name}
+        gigDate={(gig && gig.date) || ""}
+        songs={joinSetlist(mySongs, allSongs)}
+        setDrummers={setDrummers}
+        onBack={() => setOverviewOpen(false)}
+      />
+    );
+  }
+
   if (gigMode) {
     return <GigMode playlist={playlist} songsInSet={songsInSet} setCounts={setCounts} setDurations={setDurations} setDrummers={setDrummers} activeSet={gigActive} onSetChange={(set)=>{ setActiveSet(set === "Zugaben" ? lastRegular : set); setSearch(""); }} theme={theme} toggleTheme={toggleTheme} onClose={()=>setGigMode(false)} canEdit={canEdit} onRefresh={onRefresh} />;
   }
@@ -245,7 +265,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
     const ids = new Set(ps.map(p => p.song_id));
     const songs = allSongs.filter(s => ids.has(s.id));
-    const packed = encodeShare({ playlist: { ...playlist, is_shared: true }, ps, songs, bandName: bandName || "", setDrummers });
+    const packed = encodeShare({ playlist: { ...playlist, is_shared: true }, ps, songs, bandName: bandName || "", setDrummers, gig: gig ? { name: gig.name || "", date: gig.date || "" } : null });
     const url = window.location.origin + "/?share=" + playlist.id + (packed ? "#d=" + encodeURIComponent(packed) : "");
     if (navigator.clipboard&&navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(()=>show("Link kopiert! An Putzerfische senden 🐟")).catch(()=>show(url,"success"));
@@ -397,6 +417,8 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     </div>
   );
 
+  const tileStyle = narrow ? { flex:"1 1 calc(50% - 6px)", minWidth:"calc(50% - 6px)" } : null;
+
   return (
     <div data-editor-layout={desktop ? "desktop" : "mobile"} style={{ display:"flex", flexDirection:"column", gap:14, minWidth:0, overflowX: desktop ? "visible" : "hidden" }}>
       <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
@@ -408,12 +430,13 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
           </div>
           {saving&&<Spinner/>}
         </div>
-        <div style={{ display:"flex", gap:6 }}>
-          {canEdit && <ToolTile icon="↕" label={orderEdit ? "Fertig" : "Folge"} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
-          {canEdit && <ToolTile icon="📥" label="Import" onClick={()=>setImportOpen(true)}/>}
-          <ToolTile icon="🖨" label="PDF" onClick={()=>setPrintOpen(true)}/>
-          <ToolTile icon="🔗" label="Teilen" onClick={sharePl}/>
-          <ToolTile icon="🎸" label="Gig" primary onClick={()=>setGigMode(true)}/>
+        <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+          {canEdit && <ToolTile style={tileStyle} icon="↕" label={orderEdit ? "Fertig" : "Folge"} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
+          {canEdit && <ToolTile style={tileStyle} icon="📥" label="Import" onClick={()=>setImportOpen(true)}/>}
+          <ToolTile style={tileStyle} icon="🖨" label="PDF" onClick={()=>setPrintOpen(true)}/>
+          <ToolTile style={tileStyle} icon="🔗" label="Teilen" onClick={sharePl}/>
+          <ToolTile style={tileStyle} icon="☰" label="Übersicht" onClick={()=>setOverviewOpen(true)}/>
+          <ToolTile style={tileStyle} icon="🎸" label="Gig" primary onClick={()=>setGigMode(true)}/>
         </div>
       </div>
       <SealLine/>

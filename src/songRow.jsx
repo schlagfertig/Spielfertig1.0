@@ -3,7 +3,7 @@ import { C, fmtDuration, sb, SETS, dStyle } from "./core";
 import { Btn, Badge } from "./ui";
 import { useMetronome } from "./audio";
 import { SongFold, FoldBtn } from "./songPanels";
-import { ChartLine, packSpecialties, songNotes, songChart, songDuration, formatDuration } from "./chart";
+import { ChartLine, packSpecialties, songNotes, songChart, songDuration } from "./chart";
 
 function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, onDragOver, isDragging, dropActive, extra, showDrummer=true, onGripPointerDown, columns }) {
   const st = dStyle(song.drummer);
@@ -35,7 +35,6 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, 
         {song.artist}
         {song.bpm>0&&<span style={{ color:active?C.teal:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6, transition:"color .2s" }}>{song.bpm} BPM</span>}
         {fmtDuration(songDuration(song))&&<span style={{ color:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6 }}>{fmtDuration(songDuration(song))}</span>}
-        {songDuration(song)>0&&<span style={{ color:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6 }}>{formatDuration(songDuration(song))}</span>}
       </div>
       <ChartLine chart={chart}/>
     </div>
