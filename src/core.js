@@ -325,7 +325,7 @@ function loadStoredSession() {
 
 const LOCAL_KEY = "sf_local";
 function emptyLocal() {
-  return { bands: [], songs: [], gigs: [], playlists: [], playlist_songs: [], invites: [], band_members: [] };
+  return { bands: [], songs: [], gigs: [], playlists: [], playlist_songs: [], playlist_set_drummers: [], invites: [], band_members: [] };
 }
 function loadLocal() {
   try {
@@ -644,6 +644,13 @@ const THEMES = {
 const C = { ...THEMES.dark };
 function applyTheme(t) { Object.assign(C, THEMES[t]); }
 const SETS = ["Set 1", "Set 2", "Set 3", "Zugaben"];
+
+function setDrummerName(rows, playlistId, setName) {
+  if (!setName) return "";
+  const row = (rows || []).find(r => String(r.playlist_id) === String(playlistId) && r.set_name === setName);
+  if (!row || row.drummer == null) return "";
+  return String(row.drummer).trim();
+}
 const DRUMMER_COLORS = {
   Tom: { bg: C.tealDim, border: C.tealBorder, badge: C.teal },
   Ron: { bg: C.redDim,  border: C.redBorder,  badge: C.red  },
@@ -687,7 +694,7 @@ export {
   SUPABASE_URL, SUPABASE_KEY, LOGO_DARK, LOGO_LIGHT, LOGO_FULL, getLogo, getBandLogo, bandLogoImgStyle,
   encodeShare, decodeShare, decodeShareFromLocation,
   glass, glassStyle, pageWash,
-  LOGO_HARDYS_DATA, fetchWithTimeout, sb, THEMES, C, applyTheme, SETS, DRUMMER_COLORS,
+  LOGO_HARDYS_DATA, fetchWithTimeout, sb, THEMES, C, applyTheme, SETS, setDrummerName, DRUMMER_COLORS,
   AUTH_EXPIRED_HINT, acceptLists, tokenExpiresSoon, jwtExpMs, isExpiredJwt,
   EXTRA_DRUMMER_PALETTE, dStyle,
   parseDuration, fmtDuration, sumDuration

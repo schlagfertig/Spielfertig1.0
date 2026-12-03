@@ -11,7 +11,7 @@ globalThis.localStorage = {
 };
 
 const {
-  AUTH_EXPIRED_HINT, SUPABASE_KEY, acceptLists, isExpiredJwt, jwtExpMs, sb, tokenExpiresSoon,
+  AUTH_EXPIRED_HINT, SUPABASE_KEY, acceptLists, isExpiredJwt, jwtExpMs, sb, setDrummerName, tokenExpiresSoon,
 } = await import("../src/core.js");
 
 let failed = 0;
@@ -341,8 +341,25 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v85"), "service worker cache bumped to v85");
+  assert(swSrc.includes("spielfertig-v86"), "service worker cache bumped to v86");
+  assert(!swSrc.includes("spielfertig-v85"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v84"), "does not reuse the open logo PR cache name");
+
+  assert(setDrummerName([{ playlist_id: 4, set_name: "Set 1", drummer: " Ron " }], 4, "Set 1") === "Ron", "set drummer name is trimmed");
+  assert(setDrummerName([{ playlist_id: 4, set_name: "Set 1", drummer: "   " }], 4, "Set 1") === "", "blank set drummer counts as unset");
+  assert(setDrummerName([], 4, "Set 2") === "", "missing set drummer counts as unset");
+  localStorage.setItem("sf_local", JSON.stringify({
+    bands: [], songs: [], gigs: [], playlists: [], playlist_songs: [],
+    playlist_set_drummers: [], invites: [], band_members: [],
+  }));
+  sb.enableLocal();
+  const inserted = await sb.insert("playlist_set_drummers", { playlist_id: 7, set_name: "Set 1", drummer: "Ron" });
+  assert(inserted && inserted.drummer === "Ron", "local insert keeps the set drummer");
+  const listed = await sb.query("playlist_set_drummers", { select: "*", filter: "playlist_id=eq.7" });
+  assert(Array.isArray(listed) && listed.length === 1 && listed[0].set_name === "Set 1", "local query finds the set drummer");
+  await sb.update("playlist_set_drummers", { drummer: "" }, "playlist_id=eq.7&set_name=eq." + encodeURIComponent("Set 1"));
+  const cleared = await sb.query("playlist_set_drummers", { select: "*", filter: "playlist_id=eq.7&set_name=eq." + encodeURIComponent("Set 1") });
+  assert(setDrummerName(cleared, 7, "Set 1") === "", "cleared set drummer reads as unset");
 
   if (failed) {
     console.error(failed + " assertion(s) failed");

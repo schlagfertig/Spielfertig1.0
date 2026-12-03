@@ -1,4 +1,4 @@
-import { getBandLogo, getLogo } from "./core";
+import { getBandLogo, getLogo, setDrummerName } from "./core";
 import { chartPrintText, hasChart, songChart, songNotes } from "./chart";
 
 function esc(s) {
@@ -12,7 +12,7 @@ function nl(s) {
   return esc(s).replace(/\n/g, "<br>");
 }
 
-function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs) {
+function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers) {
   const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
   const regularSets = ["Set 1", "Set 2", "Set 3"].filter(s => ps.some(p => p.set_name === s));
   const zugaben = ps.filter(p => p.set_name === "Zugaben").sort((a, b) => a.position - b.position);
@@ -34,16 +34,18 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs) {
       + "<div class='chart'>" + (hasChart(chart) ? esc(chartPrintText(chart)) : "") + "</div>"
       + "<div class='notes'>" + (notes ? nl(notes) : "") + "</div>"
       + "<div class='lyrics'>" + (s.lyrics ? nl(s.lyrics) : "") + "</div>"
-      + "<div class='drummer'>" + esc(s.drummer || "") + "</div>"
+      + "<div class='drummer'>" + esc(setDrummerName(setDrummers, playlist.id, p.set_name) || s.drummer || "") + "</div>"
       + "</div>";
   }
 
   let pages = "";
   regularSets.forEach((set, si) => {
     const items = ps.filter(p => p.set_name === set).sort((a, b) => a.position - b.position);
+    const setDrum = setDrummerName(setDrummers, playlist.id, set);
     const isLast = si === regularSets.length - 1;
+    const zugDrum = setDrummerName(setDrummers, playlist.id, "Zugaben");
     const extra = (isLast && zugaben.length)
-      ? "<div class='zusep'>● ZUGABEN ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
+      ? "<div class='zusep'>● ZUGABEN" + (zugDrum ? " · " + esc(zugDrum) : "") + " ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
       : "";
     const n = items.length + (isLast ? zugaben.length : 0);
     pages += "<section class='page" + (isLast ? "" : " brk") + "' data-count='" + n + "'>"
@@ -58,7 +60,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs) {
       +   "<div class='hinfo'>" + esc(playlist.name) + " · " + date + "</div></div>"
       + "</header>"
       + "<div class='seal'></div>"
-      + "<div class='settitle'>" + set + " <span class='setcount'>" + items.length + " Songs</span></div>"
+      + "<div class='settitle'>" + esc(set) + (setDrum ? " · " + esc(setDrum) : "") + " <span class='setcount'>" + items.length + " Songs</span></div>"
       + "<div class='songs'>"
       + items.map((p, i) => songRow(p, i)).join("")
       + extra
