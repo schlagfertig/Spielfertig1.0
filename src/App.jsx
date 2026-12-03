@@ -5,7 +5,7 @@ import { AuthScreen } from "./auth";
 import { BandDetail, Landing } from "./bands";
 import { SharedView } from "./shared";
 import { LegalView } from "./legal";
-import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, importPackIntoAccount } from "./takeover";
+import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, dropExistingBands, accountBandNames, importPackIntoAccount } from "./takeover";
 
 function readCache() {
   try { const raw = localStorage.getItem("sf_cache"); return raw ? JSON.parse(raw) : null; }
@@ -132,11 +132,26 @@ export default function App() {
 
   useEffect(() => {
     if (!user || user.id === "local" || shareId || legalPage) { setOffer(null); return; }
-    const pack = readDevicePack();
-    if (!pack) { setOffer(null); return; }
-    const hash = fingerprint(pack);
-    if (alreadyTaken(user.id, hash) || dismissedLater(user.id, hash)) { setOffer(null); return; }
-    setOffer({ pack, hash });
+    let cancelled = false;
+    (async () => {
+      const pack = readDevicePack();
+      if (cancelled) return;
+      if (!pack) { setOffer(null); return; }
+      const hash = fingerprint(pack);
+      if (alreadyTaken(user.id, hash) || dismissedLater(user.id, hash)) { setOffer(null); return; }
+      let accountBands;
+      try { accountBands = await accountBandNames(sb); }
+      catch (_) { return; }
+      if (cancelled) return;
+      const fresh = dropExistingBands(pack, accountBands);
+      if (!fresh) {
+        markTaken(user.id, hash);
+        setOffer(null);
+        return;
+      }
+      setOffer({ pack: fresh, hash });
+    })();
+    return () => { cancelled = true; };
   }, [user, shareId, legalPage]);
 
   const handleAuth = (u) => { setAuthNotice(""); setUser(u); };
