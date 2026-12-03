@@ -88,7 +88,7 @@ function HeadToggle({ open, onClick, title }) {
   );
 }
 
-function ToolTile({ icon, label, onClick, active, primary }) {
+function ToolTile({ icon, label, onClick, active, primary, style }) {
   const on = !!(primary || active);
   return (
     <button type="button" onClick={onClick} style={{
@@ -99,6 +99,7 @@ function ToolTile({ icon, label, onClick, active, primary }) {
       border: "1px solid " + (on ? C.teal : "rgba(255,255,255,0.22)"),
       borderRadius: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 700,
       fontSize: 9, letterSpacing: "0.05em", textTransform: "uppercase",
+      ...style,
     }}>
       <span style={{ fontSize: 18, lineHeight: 1 }}>{icon}</span>
       <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", maxWidth:"100%" }}>{label}</span>

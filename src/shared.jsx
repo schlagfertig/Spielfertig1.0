@@ -8,6 +8,7 @@ import { SongFold, FoldBtn } from "./songPanels";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { hasChart, songChart, songNotes, chartSummary } from "./chart";
 import { useWakeLock } from "./wakeLock";
+import { SetlistOverview, SurfaceToggle, joinSetlist } from "./overview";
 
 function rowId(song) {
   if (!song) return "";
@@ -25,6 +26,7 @@ function SharedView({ playlistId }) {
   const [prefs, togglePref]     = useViewPrefs();
   const narrow = useIsNarrow();
   const [headOpen, setHeadOpen] = useState(false);
+  const [surface, setSurface] = useState("overview");
   const showExtra = !narrow || headOpen;
   const [skipped, setSkipped] = useState([]);
   const listRef = useRef(null);
@@ -47,7 +49,7 @@ function SharedView({ playlistId }) {
           const firstSet = SETS.find(s=>psArr.some(p=>p.set_name===s)) || "Set 1";
           if (!cancelled) {
             setActiveSet(firstSet);
-            setData({ playlist: packed.playlist, ps: psArr, songs: packed.songs || [], bandName: packed.bandName || "", setDrummers: Array.isArray(packed.setDrummers) ? packed.setDrummers : [] });
+            setData({ playlist: packed.playlist, ps: psArr, songs: packed.songs || [], bandName: packed.bandName || "", setDrummers: Array.isArray(packed.setDrummers) ? packed.setDrummers : [], gigName: (packed.gig && packed.gig.name) || packed.playlist.name || "", gigDate: (packed.gig && packed.gig.date) || "" });
             setLoading(false);
           }
           return;
@@ -79,7 +81,7 @@ function SharedView({ playlistId }) {
         const firstSet = SETS.find(s=>psArr.some(p=>p.set_name===s)) || "Set 1";
         if (cancelled) return;
         setActiveSet(firstSet);
-        setData({ playlist, ps:psArr, songs, bandName, setDrummers });
+        setData({ playlist, ps:psArr, songs, bandName, setDrummers, gigName: (gig && gig.name) || playlist.name || "", gigDate: (gig && gig.date) || "" });
       } catch(e) { if (!cancelled) setError("Fehler beim Laden."); }
       if (!cancelled) setLoading(false);
     })();
@@ -160,6 +162,18 @@ function SharedView({ playlistId }) {
     </div>
   );
 
+  if (surface === "overview" && data) return (
+    <SetlistOverview
+      playlist={data.playlist}
+      bandName={data.bandName}
+      gigName={data.gigName || data.playlist.name}
+      gigDate={data.gigDate || ""}
+      songs={joinSetlist(data.ps, data.songs)}
+      setDrummers={data.setDrummers}
+      onShowLive={() => setSurface("live")}
+    />
+  );
+
   const bandLogo = getBandLogo(data.bandName);
 
   return (
@@ -180,6 +194,7 @@ function SharedView({ playlistId }) {
             {!narrow && <div style={{ color:C.grayDim, fontSize:10, letterSpacing:"0.1em", flexShrink:0 }}>NUR ANSICHT</div>}
             {narrow && <HeadToggle open={headOpen} onClick={()=>setHeadOpen(o=>!o)}/>}
           </div>
+          <SurfaceToggle mode="live" onOverview={() => setSurface("overview")} onLive={() => setSurface("live")} />
         </div>
         <div style={{ background:"#161a1d", borderTop:"1px solid "+C.tealBorder, borderBottom:"1px solid "+C.tealBorder, padding:"8px 14px", display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
           <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase" }}>Sets</div>
