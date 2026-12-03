@@ -341,8 +341,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v85"), "service worker cache bumped to v85");
-  assert(!swSrc.includes("spielfertig-v84"), "does not reuse the open logo PR cache name");
+  assert(swSrc.includes("spielfertig-v86"), "service worker cache bumped to v86");
+  assert(!swSrc.includes("spielfertig-v85"), "does not reuse the previous cache name");
 
   if (failed) {
     console.error(failed + " assertion(s) failed");

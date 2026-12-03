@@ -1,7 +1,6 @@
 import { packSpecialties, songChart, songDuration, songMeter, songNotes } from "./chart";
 
 const LOCAL_KEY = "sf_local";
-const CACHE_KEY = "sf_cache";
 const MARK_KEY = "sf_uebernommen";
 const LATER_KEY = "sf_spaeter";
 
@@ -32,27 +31,48 @@ function normalizePack(raw) {
 }
 
 function preserveDeviceCopy() {
-  if (normalizePack(readJson(LOCAL_KEY))) return;
-  const cache = normalizePack(readJson(CACHE_KEY));
-  if (!cache) return;
-  try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({
-      bands: cache.bands,
-      songs: cache.songs,
-      gigs: cache.gigs,
-      playlists: cache.playlists,
-      playlist_songs: cache.playlist_songs,
-      invites: [],
-      band_members: [],
-    }));
-  } catch (_) {}
+  // sf_cache ist der Kontostand aus loadAll, keine Daten von diesem Gerät.
 }
 
 function readDevicePack() {
   preserveDeviceCopy();
-  const local = normalizePack(readJson(LOCAL_KEY));
-  if (local) return local;
-  return normalizePack(readJson(CACHE_KEY));
+  return normalizePack(readJson(LOCAL_KEY));
+}
+
+function bandNameKey(name) {
+  return String(name == null ? "" : name).trim().toLowerCase();
+}
+
+function dropExistingBands(pack, accountBands) {
+  if (!pack || !Array.isArray(pack.bands)) return null;
+  const known = new Set();
+  (accountBands || []).forEach(band => {
+    if (band) known.add(bandNameKey(band.name));
+  });
+  const bands = pack.bands.filter(band => band && !known.has(bandNameKey(band.name)));
+  if (!bands.length) return null;
+  const bandIds = new Set(bands.map(band => String(band.id)));
+  const songs = (pack.songs || []).filter(song => song && bandIds.has(String(song.band_id)));
+  const gigs = (pack.gigs || []).filter(gig => gig && bandIds.has(String(gig.band_id)));
+  const gigIds = new Set(gigs.map(gig => String(gig.id)));
+  const playlists = (pack.playlists || []).filter(pl => pl && gigIds.has(String(pl.gig_id)));
+  const playlistIds = new Set(playlists.map(pl => String(pl.id)));
+  const songIds = new Set(songs.map(song => String(song.id)));
+  const playlist_songs = (pack.playlist_songs || []).filter(row =>
+    row && playlistIds.has(String(row.playlist_id)) && songIds.has(String(row.song_id))
+  );
+  return { bands, songs, gigs, playlists, playlist_songs };
+}
+
+async function accountBandNames(client) {
+  const rows = await client.query("bands", { select: "name,user_id" });
+  if (!Array.isArray(rows)) throw new Error("vorhandene bands konnten nicht gelesen werden");
+  return rows;
+}
+
+async function ownedBandNames(client, userId) {
+  const rows = await accountBandNames(client);
+  return rows.filter(band => band && String(band.user_id) === String(userId));
 }
 
 function hashString(text) {
@@ -177,8 +197,11 @@ async function importPackIntoAccount(client, pack, userId) {
     const songMap = new Map();
     const gigMap = new Map();
     const plMap = new Map();
+    const known = new Set((await ownedBandNames(client, userId)).map(band => bandNameKey(band && band.name)));
 
     for (const band of pack.bands) {
+      const key = bandNameKey(band && band.name);
+      if (known.has(key)) continue;
       const drummers = Array.isArray(band.drummers) && band.drummers.length ? band.drummers : ["Tom"];
       const row = inserted(await client.insert("bands", {
         name: band.name || "Band",
@@ -189,6 +212,7 @@ async function importPackIntoAccount(client, pack, userId) {
       }), "band");
       created.push(row.id);
       bandMap.set(String(band.id), row.id);
+      known.add(key);
     }
 
     for (const song of pack.songs || []) {
@@ -248,5 +272,5 @@ async function importPackIntoAccount(client, pack, userId) {
 
 export {
   readDevicePack, preserveDeviceCopy, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater,
-  packCounts, packFromExport, songForAccount, importPackIntoAccount,
+  packCounts, packFromExport, songForAccount, dropExistingBands, accountBandNames, importPackIntoAccount,
 };
