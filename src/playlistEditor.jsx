@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
-import { C, sb, SETS, encodeShare, fmtDuration } from "./core";
+import { C, sb, SETS, encodeShare, fmtDuration, setDrummerName } from "./core";
 import { songDuration } from "./chart";
 import { Btn, Field, SealLine, Spinner, useIsNarrow, useSwipeBack, ToolTile } from "./ui";
 import { SongRowMove } from "./songRow";
@@ -32,10 +32,26 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
   const [importClear, setImportClear] = useState(true);
   const dragRef = useRef(null);
   const [picked, setPicked] = useState([]);
+  const [setDrummers, setSetDrummers] = useState([]);
+
+  const loadSetDrummers = async () => {
+    try {
+      const rows = await sb.query("playlist_set_drummers", { select: "*", filter: "playlist_id=eq." + playlist.id });
+      setSetDrummers(Array.isArray(rows) ? rows.filter(r => r && r.set_name) : []);
+    } catch (_) {
+      setSetDrummers([]);
+    }
+  };
+  useEffect(() => { loadSetDrummers(); }, [playlist.id]);
 
   const mySongs  = playlistSongs.filter(ps=>ps.playlist_id===playlist.id);
   const bandSongs= allSongs.filter(s=>s.band_id===bandId);
-  const hydrate = (ps) => ({...ps,...(allSongs.find(s=>s.id===ps.song_id)||{}), ps_id:ps.id, set_name:ps.set_name, position:ps.position});
+  const hydrate = (ps) => {
+    const song = { ...ps, ...(allSongs.find(s=>s.id===ps.song_id)||{}), ps_id:ps.id, set_name:ps.set_name, position:ps.position };
+    const override = setDrummerName(setDrummers, playlist.id, ps.set_name);
+    if (override) song.drummer = override;
+    return song;
+  };
   const q = search.toLowerCase();
   const match = (s) => !q || s.title?.toLowerCase().includes(q) || (s.artist?.toLowerCase()??"").includes(q);
   const songsBySet = useMemo(()=>{
@@ -44,7 +60,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
       map[set] = mySongs.filter(ps=>ps.set_name===set).map(hydrate).filter(match).sort((a,b)=>a.position-b.position);
     });
     return map;
-  }, [mySongs, search, allSongs]);
+  }, [mySongs, search, allSongs, setDrummers, playlist.id]);
   const setCounts = SETS.reduce((a,s)=>{a[s]=mySongs.filter(ps=>ps.set_name===s).length;return a;},{});
   const setDurations = SETS.reduce((a,s)=>{
     const list = mySongs.filter(ps=>ps.set_name===s).map(hydrate);
@@ -133,6 +149,35 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     }
     await onRefresh(); setSaving(false);
   };
+  const drummerChoices = [...new Set(bandSongs.map(s => String(s.drummer || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+  const saveSetDrummer = async (setName, raw) => {
+    if (!canEdit || saving) return;
+    const name = String(raw || "").trim();
+    const filter = "playlist_id=eq." + playlist.id + "&set_name=eq." + encodeURIComponent(setName);
+    const existing = setDrummers.find(r => r.set_name === setName);
+    setSetDrummers(list => {
+      const rest = list.filter(r => r.set_name !== setName);
+      return name || existing ? [...rest, { playlist_id: playlist.id, set_name: setName, drummer: name }] : rest;
+    });
+    setSaving(true);
+    try {
+      let result = null;
+      if (existing) {
+        result = await sb.update("playlist_set_drummers", { drummer: name }, filter);
+        if (Array.isArray(result) && result.length === 0 && name) {
+          result = await sb.insert("playlist_set_drummers", { playlist_id: playlist.id, set_name: setName, drummer: name });
+        }
+      } else if (name) {
+        result = await sb.insert("playlist_set_drummers", { playlist_id: playlist.id, set_name: setName, drummer: name });
+      }
+      const wrote = result == null || Array.isArray(result) || (result.playlist_id != null && !result.code);
+      if (!wrote && show) show("Drummer konnte nicht gespeichert werden.", "error");
+    } catch (_) {
+      if (show) show("Drummer konnte nicht gespeichert werden.", "error");
+    }
+    await loadSetDrummers();
+    setSaving(false);
+  };
   const runImport = async () => {
     if (!importHits.length || saving) return;
     setSaving(true);
@@ -191,7 +236,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
   }, [desktop, gigMode, onWideEditor]);
 
   if (gigMode) {
-    return <GigMode playlist={playlist} songsInSet={songsInSet} setCounts={setCounts} setDurations={setDurations} activeSet={gigActive} onSetChange={(set)=>{ setActiveSet(set === "Zugaben" ? lastRegular : set); setSearch(""); }} theme={theme} toggleTheme={toggleTheme} onClose={()=>setGigMode(false)} canEdit={canEdit} onRefresh={onRefresh} />;
+    return <GigMode playlist={playlist} songsInSet={songsInSet} setCounts={setCounts} setDurations={setDurations} setDrummers={setDrummers} activeSet={gigActive} onSetChange={(set)=>{ setActiveSet(set === "Zugaben" ? lastRegular : set); setSearch(""); }} theme={theme} toggleTheme={toggleTheme} onClose={()=>setGigMode(false)} canEdit={canEdit} onRefresh={onRefresh} />;
   }
 
   const sharePl = async (e) => {
@@ -200,7 +245,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
     const ids = new Set(ps.map(p => p.song_id));
     const songs = allSongs.filter(s => ids.has(s.id));
-    const packed = encodeShare({ playlist: { ...playlist, is_shared: true }, ps, songs, bandName: bandName || "" });
+    const packed = encodeShare({ playlist: { ...playlist, is_shared: true }, ps, songs, bandName: bandName || "", setDrummers });
     const url = window.location.origin + "/?share=" + playlist.id + (packed ? "#d=" + encodeURIComponent(packed) : "");
     if (navigator.clipboard&&navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(()=>show("Link kopiert! An Putzerfische senden 🐟")).catch(()=>show(url,"success"));
@@ -274,11 +319,30 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
   const renderSet = (set, column) => {
     const list = songsBySet[set] || [];
     const isOverSet = over && over.set === set;
+    const setDrum = setDrummerName(setDrummers, playlist.id, set);
     return (
       <div key={set} id={"set-block-"+set.replace(/\s+/g,"-")} style={{ background:C.bgCard, border:"1px solid "+(isOverSet?C.teal:(column && activeSet===set?C.tealBorder:"#2f383d")), borderRadius:6, padding:12, transition:"border-color .15s", ...(column ? { minWidth:0 } : null) }}>
-        <div data-drop={set+"|"+(list.length+1)} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: list.length+1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, list.length+1); }} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10, paddingBottom:8, borderBottom:"2px solid "+C.tealBorder, ...(column ? { flexWrap:"wrap", gap:6, position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", background:C.bgCard, zIndex:2 } : null) }}>
-          <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", ...(column ? { minWidth:0 } : null) }}>{set} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{setDurations[set] ? " · "+fmtDuration(setDurations[set])+(setDurations[set+"_missing"] ? "+" : "") : ""}</span></div>
-          {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={column?{flexShrink:0}:{}}>{addSet===set?"✕ Schließen":"+ Liste"}</Btn>}
+        <div data-drop={set+"|"+(list.length+1)} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: list.length+1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, list.length+1); }} style={{ marginBottom:10, paddingBottom:8, borderBottom:"2px solid "+C.tealBorder, ...(column ? { position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", background:C.bgCard, zIndex:2 } : null) }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{setDurations[set] ? " · "+fmtDuration(setDurations[set])+(setDurations[set+"_missing"] ? "+" : "") : ""}</span></div>
+            {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0}}>{addSet===set?"✕ Schließen":"+ Liste"}</Btn>}
+          </div>
+          {canEdit && (
+            <select
+              aria-label={"Drummer für " + set}
+              title="Drummer für dieses Set. Leer heißt: wie am Song."
+              value={setDrum}
+              disabled={saving}
+              onChange={e=>saveSetDrummer(set, e.target.value)}
+              onPointerDown={e=>e.stopPropagation()}
+              onClick={e=>e.stopPropagation()}
+              style={{ display:"block", width:"100%", boxSizing:"border-box", marginTop:8, background:"#161a1d", color: setDrum ? C.white : C.grayDim, border:"1px solid #2f383d", borderRadius:4, padding:"6px 8px", fontSize:16, lineHeight:1.2, fontFamily:"inherit" }}
+            >
+              <option value="">wie Song</option>
+              {drummerChoices.map(name => <option key={name} value={name}>{name}</option>)}
+              {setDrum && !drummerChoices.includes(setDrum) ? <option value={setDrum}>{setDrum}</option> : null}
+            </select>
+          )}
         </div>
         {addSet===set&&(
           <div style={{ marginBottom:12, background:"#080808", border:"1px solid #2f383d", borderRadius:4, padding:10 }}>
@@ -312,7 +376,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
               return (
                 <div key={song.ps_id} data-drop={set+"|"+dropPos} style={column ? { minWidth:0 } : undefined}>
                   {isOverHere && <div style={{ height:3, background:C.teal, borderRadius:2, margin:"0 8px 4px" }}/>}
-                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} columns={column} />
+                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} columns={column} />
                 </div>
               );
             })}
@@ -382,7 +446,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
             </div>
             <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>Punkte abwählen = größere Schrift für die Boden-Setlist. Drummer-Farben gibt es auf dem Ausdruck nicht.</div>
             <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} />
-            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, printPrefs); setPrintOpen(false); }}>Drucken</Btn>
+            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, printPrefs, setDrummers); setPrintOpen(false); }}>Drucken</Btn>
           </div>
         </div>
       )}

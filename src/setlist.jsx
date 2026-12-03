@@ -93,6 +93,16 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
             for (const ps of srcSongs) {
               await sb.insert("playlist_songs",{playlist_id:newPl.id,song_id:ps.song_id,set_name:ps.set_name,position:ps.position});
             }
+            if (newPl?.id) {
+              const drums = await sb.query("playlist_set_drummers", { select:"*", filter:"playlist_id=eq."+template.id });
+              if (Array.isArray(drums)) {
+                for (const d of drums) {
+                  const name = String(d.drummer || "").trim();
+                  if (!name || !d.set_name) continue;
+                  await sb.insert("playlist_set_drummers", { playlist_id:newPl.id, set_name:d.set_name, drummer:name });
+                }
+              }
+            }
             await onRefresh();
             const targetGig = bandGigs.find(g=>String(g.id)===String(tmplGig)) || selGig;
             setTemplate(null); setCopying(false);

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { C, sb, SETS, dStyle, getBandLogo, getLogo, bandLogoImgStyle, decodeShareFromLocation, glassStyle } from "./core";
+import { C, sb, SETS, dStyle, getBandLogo, getLogo, bandLogoImgStyle, decodeShareFromLocation, glassStyle, setDrummerName } from "./core";
 import { SealIcon, Spinner, useIsNarrow, HeadToggle } from "./ui";
 import { GigMetronome, BpmBadge } from "./gig";
 import { GigDock } from "./gigDock";
@@ -47,7 +47,7 @@ function SharedView({ playlistId }) {
           const firstSet = SETS.find(s=>psArr.some(p=>p.set_name===s)) || "Set 1";
           if (!cancelled) {
             setActiveSet(firstSet);
-            setData({ playlist: packed.playlist, ps: psArr, songs: packed.songs || [], bandName: packed.bandName || "" });
+            setData({ playlist: packed.playlist, ps: psArr, songs: packed.songs || [], bandName: packed.bandName || "", setDrummers: Array.isArray(packed.setDrummers) ? packed.setDrummers : [] });
             setLoading(false);
           }
           return;
@@ -71,10 +71,15 @@ function SharedView({ playlistId }) {
           const bres = await q("bands", { select:"*", filter:"id=eq."+gig.band_id });
           if (Array.isArray(bres)&&bres[0]) bandName = bres[0].name;
         }
+        let setDrummers = [];
+        try {
+          const dres = await q("playlist_set_drummers", { select:"*", filter:"playlist_id=eq."+playlistId });
+          if (Array.isArray(dres)) setDrummers = dres;
+        } catch (_) {}
         const firstSet = SETS.find(s=>psArr.some(p=>p.set_name===s)) || "Set 1";
         if (cancelled) return;
         setActiveSet(firstSet);
-        setData({ playlist, ps:psArr, songs, bandName });
+        setData({ playlist, ps:psArr, songs, bandName, setDrummers });
       } catch(e) { if (!cancelled) setError("Fehler beim Laden."); }
       if (!cancelled) setLoading(false);
     })();
@@ -99,11 +104,16 @@ function SharedView({ playlistId }) {
   const setCounts = SETS.reduce((a,s)=>{ a[s]=(data?.ps||[]).filter(p=>p.set_name===s).length; return a; },{});
   const songsInSet = (data?.ps||[])
     .filter(p=>p.set_name===activeSet)
-    .map(p=>({
-      ...(data.songs.find(s=>s.id===p.song_id)||{}),
-      position:p.position,
-      ps_id: p.id || (p.song_id + ":" + p.position),
-    }))
+    .map(p=>{
+      const song = {
+        ...(data.songs.find(s=>s.id===p.song_id)||{}),
+        position:p.position,
+        ps_id: p.id || (p.song_id + ":" + p.position),
+      };
+      const override = setDrummerName(data.setDrummers, data.playlist && data.playlist.id, p.set_name);
+      if (override) song.drummer = override;
+      return song;
+    })
     .sort((a,b)=>a.position-b.position);
 
   const live = songsInSet.filter(s => !skipSet.has(rowId(s)));
@@ -173,15 +183,19 @@ function SharedView({ playlistId }) {
         </div>
         <div style={{ background:"#161a1d", borderTop:"1px solid "+C.tealBorder, borderBottom:"1px solid "+C.tealBorder, padding:"8px 14px", display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
           <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase" }}>Sets</div>
-          {SETS.filter(set => (setCounts[set]||0) > 0 || set === activeSet).map(set=>(
+          {SETS.filter(set => (setCounts[set]||0) > 0 || set === activeSet).map(set => {
+            const drum = setDrummerName(data.setDrummers, data.playlist && data.playlist.id, set);
+            const label = (drum ? set + " · " + drum : set) + " (" + setCounts[set] + ")";
+            return (
             <button key={set} onClick={()=>switchSet(set)} style={{
               background:activeSet===set?C.teal:"transparent",
               color:activeSet===set?"#000":C.gray,
               border:"1px solid "+(activeSet===set?C.teal:"#333"),
               borderRadius:4, padding:"6px 14px", fontSize:12, fontWeight:700,
               letterSpacing:"0.06em", textTransform:"uppercase", cursor:"pointer", fontFamily:"inherit"
-            }}>{set} ({setCounts[set]})</button>
-          ))}
+            }}>{label}</button>
+            );
+          })}
         </div>
         {showExtra && (
           <div style={{ padding:"8px 14px 10px", background:"#161a1d" }}>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { C, SETS, dStyle, sb, fmtDuration, sumDuration } from "./core";
+import { C, SETS, dStyle, sb, fmtDuration, sumDuration, setDrummerName } from "./core";
 import { useIsNarrow, useSwipeBack, HeadToggle, Btn, Field, Modal } from "./ui";
 import { GigMetronome, BpmBadge } from "./gig";
 import { GigDock } from "./gigDock";
@@ -23,7 +23,7 @@ function readSkipped(playlistId) {
   } catch (_) { return []; }
 }
 
-function GigMode({ playlist, songsInSet, setCounts, setDurations, activeSet, onSetChange, theme, toggleTheme, onClose, canEdit, onRefresh }) {
+function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, activeSet, onSetChange, theme, toggleTheme, onClose, canEdit, onRefresh }) {
   useSwipeBack(onClose);
   const [currentSongId, setCurrentSongId] = useState(null);
   const [gigLyricsId, setGigLyricsId] = useState(null);
@@ -151,7 +151,9 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, activeSet, onS
             const n = setCounts[set]||0;
             const isLast = set === lastRegular && encoreCount > 0;
             const dur = setDurations && setDurations[set] ? " · " + fmtDuration(setDurations[set]) : "";
-            const label = isLast ? `${set} (${n}+${encoreCount}${dur})` : `${set} (${n}${dur})`;
+            const drum = setDrummerName(setDrummers, playlist.id, set);
+            const head = drum ? `${set} · ${drum}` : set;
+            const label = isLast ? `${head} (${n}+${encoreCount}${dur})` : `${head} (${n}${dur})`;
             return (
               <button key={set} onClick={()=>switchSet(set)} style={{
                 background:viewSet===set?C.teal:"transparent",
@@ -203,7 +205,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, activeSet, onS
                   fontSize:18,
                   letterSpacing:"0.14em",
                   textAlign:"center"
-                }}>● ZUGABEN ●</div>
+                }}>● ZUGABEN{setDrummerName(setDrummers, playlist.id, "Zugaben") ? " · " + setDrummerName(setDrummers, playlist.id, "Zugaben") : ""} ●</div>
               )}
               {isCurrent ? (
                 <GigNowCard
