@@ -341,8 +341,9 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v86"), "service worker cache bumped to v86");
-  assert(!swSrc.includes("spielfertig-v85"), "does not reuse the previous cache name");
+  assert(swSrc.includes("spielfertig-v87"), "service worker cache bumped to v87");
+  assert(!swSrc.includes("spielfertig-v86"), "does not reuse the previous cache name");
+  assert(!swSrc.includes("spielfertig-v85"), "does not reuse the older cache name");
   assert(!swSrc.includes("spielfertig-v84"), "does not reuse the open logo PR cache name");
 
   assert(setDrummerName([{ playlist_id: 4, set_name: "Set 1", drummer: " Ron " }], 4, "Set 1") === "Ron", "set drummer name is trimmed");
