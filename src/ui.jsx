@@ -164,10 +164,11 @@ function Btn({ children, onClick, variant="primary", size="md", disabled, full, 
   return <button onClick={disabled?undefined:onClick} style={{ ...sz[size],...vr[variant], borderRadius:4, fontWeight:700, fontFamily:"inherit", letterSpacing:"0.06em", textTransform:"uppercase", cursor:disabled?"not-allowed":"pointer", opacity:disabled?.4:1, display:"inline-flex", alignItems:"center", gap:6, transition:"opacity .15s", width:full?"100%":undefined, justifyContent:full?"center":undefined, ...s }}>{children}</button>;
 }
 
-function Field({ value, onChange, placeholder, type="text", rows, style:s={} }) {
+function Field({ value, onChange, placeholder, type="text", rows, spellCheck, style:s={} }) {
   const base = { background:"#161a1d", border:"1px solid #3a454b", color:C.white, borderRadius:6, padding:"12px 14px", fontSize:15, fontFamily:"inherit", outline:"none", width:"100%", boxSizing:"border-box", ...s };
-  if (rows) return <textarea value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} rows={rows} onFocus={e=>e.target.style.borderColor=C.tealBorder} onBlur={e=>e.target.style.borderColor="#3a454b"} style={{...base,resize:"vertical",lineHeight:1.6}}/>;
-  return <input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} autoCapitalize="none" autoCorrect="off" onFocus={e=>e.target.style.borderColor=C.tealBorder} onBlur={e=>e.target.style.borderColor="#3a454b"} style={base}/>;
+  const check = spellCheck === false ? false : undefined;
+  if (rows) return <textarea value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} rows={rows} spellCheck={check} autoCapitalize={spellCheck===false?"none":undefined} autoCorrect={spellCheck===false?"off":undefined} onFocus={e=>e.target.style.borderColor=C.tealBorder} onBlur={e=>e.target.style.borderColor="#3a454b"} style={{...base,resize:"vertical",lineHeight:1.6}}/>;
+  return <input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} spellCheck={check} autoCapitalize="none" autoCorrect="off" onFocus={e=>e.target.style.borderColor=C.tealBorder} onBlur={e=>e.target.style.borderColor="#3a454b"} style={base}/>;
 }
 
 function Sel({ value, onChange, options, style:s={} }) {

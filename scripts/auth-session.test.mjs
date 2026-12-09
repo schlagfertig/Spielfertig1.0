@@ -341,7 +341,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v90"), "service worker cache bumped to v90");
+  assert(swSrc.includes("spielfertig-v91"), "service worker cache bumped to v91");
+  assert(!swSrc.includes("spielfertig-v90"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v89"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v88"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v87"), "does not reuse the older cache name");

@@ -3,6 +3,7 @@ import { C, sb, SETS, parseDuration, fmtDuration } from "./core";
 import { Btn, Field, Sel, Modal, Confirm, Spinner } from "./ui";
 import { SongRow } from "./songRow";
 import { ChartEditor, emptyChart, packSpecialties, songNotes, songChart, songDuration, songMeter, formatDurationField } from "./chart";
+import { SongShareSheet } from "./songShareSheet";
 
 function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, canEdit, canDelete, onRefresh, show }) {
   const [search, setSearch]   = useState("");
@@ -24,6 +25,8 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const [atSaving, setAtSaving] = useState(false);
   const [sortBy, setSortBy] = useState("none");
   const [addOpen, setAddOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const closeEdit = () => { setShareOpen(false); setEdit(null); };
   const bandSongs = songs.filter(s=>s.band_id===band.id);
   const filtered = bandSongs
     .filter(s=>s.title.toLowerCase().includes(search.toLowerCase())||(s.artist?.toLowerCase()??"").includes(search.toLowerCase()))
@@ -49,7 +52,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const handleUpdate = async () => {
     const chart = { ...(editSong.chart || emptyChart()), meter: editSong.meter || (editSong.chart && editSong.chart.meter) || "" };
     await sb.update("songs", { title:editSong.title, artist:editSong.artist, bpm:parseInt(editSong.bpm, 10) || 0, drummer:editSong.drummer, specialties:packSpecialties(editSong.specialties, chart, parseDuration(editSong.duration)), lyrics:editSong.lyrics||null }, "id=eq."+editSong.id);
-    await onRefresh(); show("Song gespeichert!"); setEdit(null);
+    await onRefresh(); show("Song gespeichert!"); closeEdit();
   };
   const handleBulkDelete = async () => {
     setBulkSaving(true);
@@ -202,7 +205,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           </div>
         ))}
       </div>
-      {editSong&&<Modal title="Song bearbeiten" onClose={()=>setEdit(null)}>
+      {editSong&&<Modal title="Song bearbeiten" onClose={closeEdit}>
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           <Field value={editSong.title}       onChange={v=>setEdit(s=>({...s,title:v}))}       placeholder="Titel"/>
           <Field value={editSong.artist}      onChange={v=>setEdit(s=>({...s,artist:v}))}      placeholder="Artist"/>
@@ -210,6 +213,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           <Field value={editSong.duration||""} onChange={v=>setEdit(s=>({...s,duration:v}))}     placeholder="Dauer 3:45"/>
           <Sel value={editSong.meter||"4/4"} onChange={v=>setEdit(s=>({...s,meter:v}))} options={["4/4","3/4","6/8","2/4","5/4"]}/>
           <Sel   value={editSong.drummer}     onChange={v=>setEdit(s=>({...s,drummer:v}))}     options={band.drummers}/>
+          <Btn full variant="outline" onClick={()=>setShareOpen(true)}>Ablauf aus Schlagfertig einfügen</Btn>
           <ChartEditor value={editSong.chart} onChange={v=>setEdit(s=>({...s,chart:v}))}/>
           <div>
             <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:6 }}>Notizen</div>
@@ -222,6 +226,14 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           <Btn full onClick={handleUpdate}>Speichern</Btn>
         </div>
       </Modal>}
+      {shareOpen&&editSong&&(
+        <SongShareSheet
+          chart={editSong.chart}
+          bpm={editSong.bpm}
+          onClose={()=>setShareOpen(false)}
+          onApply={(next)=>{ setEdit(s=>s?({...s,chart:next.chart,bpm:next.bpm}):s); setShareOpen(false); }}
+        />
+      )}
       {confirm&&<Confirm msg={`„${confirm.title}" wirklich löschen?`} onOk={()=>handleDelete(confirm)} onCancel={()=>setConfirm(null)}/>}
       {bulkConfirm&&<Confirm msg={selected.length+" Songs wirklich löschen? Das kann nicht rückgängig gemacht werden."} onOk={handleBulkDelete} onCancel={()=>setBulkConfirm(false)}/>}
       {showCopy&&<Modal title={selected.length+" Songs in andere Band kopieren"} onClose={()=>{setShowCopy(false);setCopyTarget("");}}>

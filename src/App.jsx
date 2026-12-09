@@ -6,6 +6,7 @@ import { BandDetail, Landing } from "./bands";
 import { SharedView } from "./shared";
 import { LegalView } from "./legal";
 import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, dropExistingBands, accountBandNames, importPackIntoAccount } from "./takeover";
+import { consumeAddressBarShare } from "./songShareImport";
 
 function readCache() {
   try { const raw = localStorage.getItem("sf_cache"); return raw ? JSON.parse(raw) : null; }
@@ -44,6 +45,8 @@ export default function App() {
       navigator.serviceWorker.register("/sw.js").catch(()=>{});
     }
   }, []);
+
+  useEffect(() => { consumeAddressBarShare(); }, []);
 
   const startLocal = () => {
     try { sessionStorage.setItem("sf_lokal", "1"); } catch (_) {}
