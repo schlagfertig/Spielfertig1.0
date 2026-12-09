@@ -52,7 +52,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
       + "<img class='wm' src='" + logo + "' alt=''/>"
       + "<header class='hdr'>"
       +   "<img class='hlogo' src='" + logo + "' alt=''/>"
-      +   "<div class='hbrand'>SPIELFERTIG<span style='color:" + teal + "'>‽</span></div>"
+      +   "<div class='hbrand'>SCHLAGFERTIG<span style='color:" + teal + "'>‽</span><span class='hlive'>LIVE</span></div>"
       +   "<div class='hright'>"
       +   (bandLogo
         ? "<img src='" + bandLogo + "' alt='' style='height:42px;max-width:200px;object-fit:contain;display:block;margin-left:auto'>"
@@ -90,7 +90,8 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
     + ".wm{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:240px;opacity:.05;pointer-events:none}"
     + ".hdr{display:flex;align-items:center;gap:10px;position:relative;z-index:1;flex-shrink:0}"
     + ".hlogo{height:40px;width:auto;object-fit:contain}"
-    + ".hbrand{font-family:'Bebas Neue',cursive;font-size:22px;letter-spacing:.06em}"
+    + ".hbrand{font-family:'Bebas Neue',cursive;font-size:22px;letter-spacing:.06em;line-height:1}"
+    + ".hlive{display:block;color:" + teal + ";font-size:20px;letter-spacing:.08em;line-height:0.9;margin-top:2px}"
     + ".hright{flex:1;text-align:right}"
     + ".hband{font-family:'Bebas Neue',cursive;font-size:16px;color:#444}"
     + ".hinfo{font-size:10px;color:#999;margin-top:2px}"
