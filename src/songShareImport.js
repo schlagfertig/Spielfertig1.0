@@ -227,6 +227,36 @@ export function chartHasForm(chart) {
   return !!(chart && Array.isArray(chart.form) && chart.form.length > 0);
 }
 
+export function fieldIsBlank(value) {
+  return !String(value ?? "").trim();
+}
+
+export function namesNeedChoice(title, artist) {
+  return !fieldIsBlank(title) || !fieldIsBlank(artist);
+}
+
+export function bpmFieldIsSet(bpm) {
+  const n = parseInt(bpm, 10);
+  return Number.isFinite(n) && n > 0;
+}
+
+// Neuer-Song-Formular. Leere Titel-/Interpret-Felder werden immer gefüllt.
+// takeNames überschreibt Felder, die schon Text haben. Ein leeres BPM-Feld
+// wird gefüllt, sobald der Link einen BPM hat. Ohne BPM im Link bleibt das Feld.
+export function applyShareToNewSong(fields, imported, takeNames, takeBpm) {
+  const src = fields && typeof fields === "object" ? fields : {};
+  const titleNow = src.title == null ? "" : String(src.title);
+  const artistNow = src.artist == null ? "" : String(src.artist);
+  const bpmNow = src.bpm == null ? "" : String(src.bpm);
+  const linkTitle = imported && imported.title ? String(imported.title) : "";
+  const linkArtist = imported && imported.artist ? String(imported.artist) : "";
+  const title = fieldIsBlank(titleNow) ? (linkTitle || titleNow) : (takeNames && linkTitle ? linkTitle : titleNow);
+  const artist = fieldIsBlank(artistNow) ? (linkArtist || artistNow) : (takeNames && linkArtist ? linkArtist : artistNow);
+  const fillBpm = !bpmFieldIsSet(bpmNow) || !!takeBpm;
+  const applied = applyShareToForm(src.chart, bpmNow, imported, fillBpm);
+  return { title, artist, bpm: applied.bpm, chart: applied.chart };
+}
+
 // Ersetzt nur chart.form. Metrum, Feel, Count-In, Opening und Ende bleiben.
 // BPM nur, wenn takeBpm und der Wert ein anderer gültiger BPM ist.
 export function applyShareToForm(chart, bpmValue, imported, takeBpm) {

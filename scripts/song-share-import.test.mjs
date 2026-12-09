@@ -8,7 +8,10 @@ import {
   MSG_SUPPORT,
   ShareImportError,
   applyShareToForm,
+  applyShareToNewSong,
+  bpmFieldIsSet,
   consumeAddressBarShare,
+  namesNeedChoice,
   decodePayload,
   decodeShareInput,
   extractPayload,
@@ -161,13 +164,53 @@ async function run() {
   assert(applyShareToForm(chart, "100", imported, true).bpm === "112", "checked BPM writes the new value");
   assert(applyShareToForm(chart, "112", imported, true).bpm === "112", "equal BPM is not rewritten");
 
+  const fresh = applyShareToNewSong(
+    { title: "", artist: "", bpm: "", chart: { meter: "4/4", feel: "", countIn: "", open: "", ending: "", form: [] } },
+    { title: "Rosanna", artist: "Toto", bpm: 112, form: [{ id: "V", bars: 16, cue: "leise" }] },
+    false,
+    false,
+  );
+  assert(fresh.title === "Rosanna" && fresh.artist === "Toto" && fresh.bpm === "112", "empty new-song fields are filled, including BPM");
+  assert(fresh.chart.meter === "4/4" && fresh.chart.form[0].id === "V", "new-song import keeps meter and writes the form");
+  const typed = applyShareToNewSong(
+    { title: "Alt", artist: "", bpm: "100", chart },
+    { title: "Rosanna", artist: "Toto", bpm: 112, form: [{ id: "C", bars: 8, cue: "" }] },
+    false,
+    false,
+  );
+  assert(typed.title === "Alt" && typed.artist === "Toto", "unchecked names keep a filled title and fill an empty artist");
+  assert(typed.bpm === "100", "unchecked BPM leaves a filled field");
+  assert(typed.chart.feel === "shuffle" && typed.chart.form[0].id === "C" && chart.form[0].cue === "alt", "new-song form replace keeps the other chart fields");
+  const overwritten = applyShareToNewSong(
+    { title: "Alt", artist: "Wer", bpm: "100", chart },
+    { title: "Rosanna", artist: "Toto", bpm: 112, form: [{ id: "O", bars: 4, cue: "" }] },
+    true,
+    true,
+  );
+  assert(overwritten.title === "Rosanna" && overwritten.artist === "Toto" && overwritten.bpm === "112", "checked names and BPM overwrite");
+  const keptBpm = applyShareToNewSong(
+    { title: "", artist: "Toto", bpm: "96", chart: { form: [] } },
+    { title: "Nur", artist: "", bpm: null, form: [{ id: "I", bars: 4, cue: "" }] },
+    true,
+    true,
+  );
+  assert(keptBpm.bpm === "96" && keptBpm.title === "Nur" && keptBpm.artist === "Toto", "a link without BPM leaves the BPM field");
+  assert(!namesNeedChoice("", "  ") && namesNeedChoice("Alt", ""), "name checkbox only when a field already has text");
+  assert(!bpmFieldIsSet("") && !bpmFieldIsSet("0") && bpmFieldIsSet("100"), "empty BPM is not a set tempo");
+
   const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const songsSrc = readFileSync(new URL("../src/songs.jsx", import.meta.url), "utf8");
   const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
   assert(appSrc.includes("consumeAddressBarShare"), "app ignores a trainer hash on open");
   assert(!appSrc.includes("decodeShareInput"), "app does not decode trainer links");
-  assert(songsSrc.includes("Ablauf aus Schlagfertig einfügen"), "edit dialog has the import button");
-  assert(songsSrc.includes("SongShareSheet"), "edit dialog opens the sheet");
+  assert(songsSrc.split("Ablauf aus Schlagfertig einfügen").length - 1 === 2, "new-song form and edit dialog both have the import button");
+  assert((songsSrc.match(/<SongShareSheet/g) || []).length === 2, "both forms open the sheet");
+  assert(songsSrc.includes('mode="new"'), "new-song sheet is marked as new");
+  assert(!songsSrc.includes("decodeShareInput"), "songs.jsx does not decode on its own");
+  const sheetSrc = readFileSync(new URL("../src/songShareSheet.jsx", import.meta.url), "utf8");
+  assert(sheetSrc.includes("Titel/Interpret übernehmen"), "new-song sheet can overwrite title and artist");
+  assert(sheetSrc.includes("applyShareToForm"), "edit sheet still uses the edit apply");
+  assert(sheetSrc.includes("bleiben unverändert"), "edit sheet still leaves title and artist");
   assert(!gigSrc.includes("ChartEditor"), "gig mode edit has no chart editor");
 
   const link = "https://spielfertig-trainer.vercel.app/#sf-song=" + zPayload(sample);
