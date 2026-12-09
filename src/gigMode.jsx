@@ -327,6 +327,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
       )}
       {editSong && (
         <Modal title={"Notizen · " + editSong.title} onClose={()=>setEditSong(null)}>
+          {/* Notizen only. Der Chart-Editor und der Ablauf-Import sitzen im Song-Dialog. */}
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
             <Field value={editNotes} onChange={setEditNotes} rows={8} placeholder={"z.B. Count-In\nBD auf 1\nSchluss: Keys"}/>
             <Btn full disabled={editSaving} onClick={saveNotes}>{editSaving ? "Speichere…" : "Speichern"}</Btn>
