@@ -4,9 +4,12 @@ import { Btn, Field, Modal } from "./ui";
 import { ChartLine, ChartStrip } from "./chart";
 import {
   applyShareToForm,
+  applyShareToNewSong,
+  bpmFieldIsSet,
   chartHasForm,
   decodeShareInput,
   messageForShareError,
+  namesNeedChoice,
 } from "./songShareImport";
 
 function bpmText(value) {
@@ -15,16 +18,20 @@ function bpmText(value) {
   return String(n);
 }
 
-function SongShareSheet({ chart, bpm, onClose, onApply }) {
+function SongShareSheet({ chart, bpm, title, artist, mode, onClose, onApply }) {
   const [text, setText] = useState("");
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const [takeBpm, setTakeBpm] = useState(true);
+  const [takeNames, setTakeNames] = useState(true);
   const [clipHint, setClipHint] = useState("");
   const canPaste = typeof navigator !== "undefined" && !!(navigator.clipboard && navigator.clipboard.readText);
+  const isNew = mode === "new";
   const hasForm = chartHasForm(chart);
   const oldNum = parseInt(bpm, 10);
   const bpmDiffers = !!(preview && preview.bpm != null && preview.bpm !== oldNum);
+  const showBpmChoice = isNew ? (bpmDiffers && bpmFieldIsSet(bpm)) : bpmDiffers;
+  const showNamesChoice = isNew && namesNeedChoice(title, artist);
 
   useEffect(() => {
     let dead = false;
@@ -46,6 +53,7 @@ function SongShareSheet({ chart, bpm, onClose, onApply }) {
   }, [text]);
 
   useEffect(() => { setTakeBpm(true); }, [preview ? preview.bpm : null]);
+  useEffect(() => { setTakeNames(true); }, [preview ? (preview.title + "\0" + preview.artist) : ""]);
 
   const paste = async () => {
     if (!canPaste) return;
@@ -60,6 +68,15 @@ function SongShareSheet({ chart, bpm, onClose, onApply }) {
 
   const apply = () => {
     if (!preview) return;
+    if (isNew) {
+      onApply(applyShareToNewSong(
+        { title, artist, bpm, chart },
+        preview,
+        showNamesChoice ? takeNames : true,
+        showBpmChoice ? takeBpm : true,
+      ));
+      return;
+    }
     onApply(applyShareToForm(chart, bpm, preview, bpmDiffers && takeBpm));
   };
 
@@ -94,10 +111,29 @@ function SongShareSheet({ chart, bpm, onClose, onApply }) {
             <div style={{ color: C.teal, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>Aus dem Link</div>
             <div style={{ color: C.white, fontWeight: 700, fontSize: 15 }}>{preview.title || "Ohne Titel"}</div>
             <div style={{ color: C.gray, fontSize: 13 }}>{preview.artist || "Ohne Interpret"}</div>
-            <div style={{ color: C.grayDim, fontSize: 12, lineHeight: 1.4 }}>Nur zur Kontrolle. Titel und Artist dieses Songs bleiben unverändert.</div>
+            {isNew ? (
+              showNamesChoice ? (
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 10, color: C.white, fontSize: 14, lineHeight: 1.35, padding: "6px 2px", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={takeNames}
+                    onChange={(e) => setTakeNames(e.target.checked)}
+                    style={{ width: 18, height: 18, marginTop: 1, accentColor: C.teal, flexShrink: 0 }}
+                  />
+                  <span>Titel/Interpret übernehmen</span>
+                </label>
+              ) : (
+                <div style={{ color: C.grayDim, fontSize: 12, lineHeight: 1.4 }}>Titel und Interpret werden übernommen.</div>
+              )
+            ) : (
+              <div style={{ color: C.grayDim, fontSize: 12, lineHeight: 1.4 }}>Nur zur Kontrolle. Titel und Artist dieses Songs bleiben unverändert.</div>
+            )}
             <ChartLine chart={{ form: preview.form }} style={{ marginTop: 2 }} />
             <ChartStrip chart={{ form: preview.form }} />
-            {bpmDiffers && (
+            {isNew && preview.bpm != null && !bpmFieldIsSet(bpm) && (
+              <div style={{ color: C.white, fontSize: 14, lineHeight: 1.35 }}>BPM übernehmen: {preview.bpm}</div>
+            )}
+            {showBpmChoice && (
               <label style={{ display: "flex", alignItems: "flex-start", gap: 10, color: C.white, fontSize: 14, lineHeight: 1.35, padding: "6px 2px", cursor: "pointer" }}>
                 <input
                   type="checkbox"

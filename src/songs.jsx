@@ -26,6 +26,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const [sortBy, setSortBy] = useState("none");
   const [addOpen, setAddOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [addShareOpen, setAddShareOpen] = useState(false);
   const closeEdit = () => { setShareOpen(false); setEdit(null); };
   const bandSongs = songs.filter(s=>s.band_id===band.id);
   const filtered = bandSongs
@@ -43,7 +44,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
     const row = await sb.insert("songs", { band_id:band.id, title:form.title, artist:form.artist, bpm:parseInt(form.bpm, 10) || 0, drummer:form.drummer, specialties:packSpecialties(form.specialties, chart, parseDuration(form.duration)) });
     if (!row || row.id == null || row.message || row.code) { show("song konnte nicht gespeichert werden.", "error"); setSaving(false); return; }
     setForm({ title:"", artist:"", bpm:"", duration:"", meter:"4/4", drummer:band.drummers[0]||"Tom", specialties:"", chart: emptyChart() });
-    await onRefresh(); show("Song hinzugefügt!"); setSaving(false); setAddOpen(false);
+    await onRefresh(); show("Song hinzugefügt!"); setSaving(false); setAddOpen(false); setAddShareOpen(false);
   };
   const handleDelete = async (song) => {
     await sb.delete("songs", "id=eq."+song.id);
@@ -118,7 +119,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
       </div>
       {canEdit && (
       <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:6, padding: addOpen ? 15 : "10px 15px" }}>
-        <button type="button" onClick={()=>setAddOpen(o=>!o)} style={{
+        <button type="button" onClick={()=>setAddOpen(o=>{ if(o) setAddShareOpen(false); return !o; })} style={{
           width:"100%", display:"flex", alignItems:"center", justifyContent:"space-between", gap:8,
           background:"transparent", border:"none", padding:0, cursor:"pointer", fontFamily:"inherit"
         }}>
@@ -135,6 +136,9 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           <Sel   value={form.drummer} onChange={v=>setForm(f=>({...f,drummer:v}))} options={band.drummers}/>
         </div>
         <div style={{ marginBottom:8 }}>
+          <div style={{ marginBottom:8 }}>
+            <Btn full variant="outline" onClick={()=>setAddShareOpen(true)}>Ablauf aus Schlagfertig einfügen</Btn>
+          </div>
           <ChartEditor value={form.chart} onChange={v=>setForm(f=>({...f,chart:v}))}/>
         </div>
         <div style={{ marginBottom:8 }}>
@@ -232,6 +236,17 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           bpm={editSong.bpm}
           onClose={()=>setShareOpen(false)}
           onApply={(next)=>{ setEdit(s=>s?({...s,chart:next.chart,bpm:next.bpm}):s); setShareOpen(false); }}
+        />
+      )}
+      {addShareOpen&&addOpen&&(
+        <SongShareSheet
+          mode="new"
+          chart={form.chart}
+          bpm={form.bpm}
+          title={form.title}
+          artist={form.artist}
+          onClose={()=>setAddShareOpen(false)}
+          onApply={(next)=>{ setForm(f=>({...f,title:next.title,artist:next.artist,bpm:next.bpm,chart:next.chart})); setAddShareOpen(false); }}
         />
       )}
       {confirm&&<Confirm msg={`„${confirm.title}" wirklich löschen?`} onOk={()=>handleDelete(confirm)} onCancel={()=>setConfirm(null)}/>}
