@@ -13,6 +13,10 @@ globalThis.localStorage = {
 const {
   AUTH_EXPIRED_HINT, SUPABASE_KEY, acceptLists, isExpiredJwt, jwtExpMs, sb, setDrummerName, tokenExpiresSoon,
 } = await import("../src/core.js");
+const {
+  manageableBands, inviteButtonLabel, partitionInviteTargets, inviteResultMessage,
+  isInviteRlsBlock, inviteRowOk, insertInvite, inviteToBands,
+} = await import("../src/inviteBands.js");
 
 let failed = 0;
 function assert(cond, msg) {
@@ -341,7 +345,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v92"), "service worker cache bumped to v92");
+  assert(swSrc.includes("spielfertig-v93"), "service worker cache bumped to v93");
+  assert(!swSrc.includes("spielfertig-v92"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v91"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v90"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v89"), "does not reuse the previous cache name");
@@ -378,6 +383,118 @@ async function run() {
   await sb.update("playlist_set_drummers", { drummer: "" }, "playlist_id=eq.7&set_name=eq." + encodeURIComponent("Set 1"));
   const cleared = await sb.query("playlist_set_drummers", { select: "*", filter: "playlist_id=eq.7&set_name=eq." + encodeURIComponent("Set 1") });
   assert(setDrummerName(cleared, 7, "Set 1") === "", "cleared set drummer reads as unset");
+
+  const membersSrc = readFileSync(new URL("../src/members.jsx", import.meta.url), "utf8");
+  const detailSrc = readFileSync(new URL("../src/bandDetail.jsx", import.meta.url), "utf8");
+  assert(membersSrc.includes("In diesen Bands einladen"), "team invite lists manageable bands");
+  assert(membersSrc.includes("die person meldet sich mit dieser e-mail an und ist dann dabei. die rolle kannst du später noch ändern."), "invite hint stays");
+  assert(membersSrc.includes("einladung ist raus."), "one band still uses the old confirmation");
+  assert(detailSrc.includes("bands={allBands}"), "team tab sees the loaded bands");
+  assert(!membersSrc.includes("songs") && !membersSrc.includes("setlist"), "invite change stays off songs and setlists");
+
+  const tom = { id: "u1", email: "tom@example.com" };
+  const bandRows = [
+    { id: 1, name: "Hardy's", user_id: "u1" },
+    { id: 2, name: "Combo", user_id: "other" },
+    { id: 3, name: "Trio", user_id: "other" },
+    { id: 4, name: "Gäste", user_id: "other" },
+    { id: 5, name: "Fremd", user_id: "other" },
+  ];
+  const memberRows = [
+    { band_id: 2, user_id: "u1", role: "manager", email: "tom@example.com" },
+    { band_id: 3, user_id: "u1", role: "editor", email: "tom@example.com" },
+    { band_id: 4, user_id: "u1", role: "viewer", email: "tom@example.com" },
+    { band_id: 2, user_id: "ada", role: "editor", email: "ada@example.com" },
+  ];
+  const canInvite = manageableBands(bandRows, tom, memberRows, bandRows[1]);
+  assert(canInvite.map(b => b.id).join(",") === "2,1", "owner and manager, current band first");
+  assert(manageableBands([bandRows[0]], tom, [], bandRows[0]).length === 1, "a single managed band stays one");
+  assert(inviteButtonLabel(3) === "in 3 Bands einladen", "button names the count");
+  assert(inviteButtonLabel(1) === "in 1 Band einladen", "one checked band stays singular");
+  assert(inviteButtonLabel(0) === "in 0 Bands einladen", "zero checked bands stays plural");
+
+  const split = partitionInviteTargets(
+    [{ id: 1, name: "Hardy's" }, { id: 2, name: "Combo" }, { id: 9, name: "Neu" }],
+    "Ada@Example.com",
+    memberRows,
+    [{ band_id: 9, email: "ada@example.com" }],
+  );
+  assert(split.fresh.map(b => b.name).join(",") === "Hardy's", "fresh band is invited");
+  assert(split.skipped.map(b => b.name).join(",") === "Combo,Neu", "member and open invite are skipped");
+  assert(
+    inviteResultMessage({ invited: ["A", "B"], skipped: ["Hardy's"], failed: [] }) === "in 2 Bands eingeladen, bei Hardy's schon dabei",
+    "skip notice names the band",
+  );
+  assert(
+    inviteResultMessage({
+      invited: ["A"],
+      skipped: ["Hardy's", "Combo"],
+      failed: [{ name: "Trio", rls: true }, { name: "Gäste", rls: false }],
+    }) === "in 1 Band eingeladen, bei Hardy's und Combo schon dabei, bei Trio hat's nicht geklappt, die freigabe lässt das nicht zu, bei Gäste hat's nicht geklappt",
+    "partial failure stays in one German sentence",
+  );
+  assert(inviteResultMessage({ invited: [], skipped: [], failed: [] }) === "hat nicht geklappt", "empty result still says it failed");
+  assert(isInviteRlsBlock({ code: "42501", message: "new row violates row-level security policy" }), "rls insert is recognized");
+  assert(!isInviteRlsBlock({ code: "PGRST204", message: "column role missing" }), "missing role column is not a freigabe block");
+  assert(inviteRowOk({ id: 4 }) === true && inviteRowOk({ code: "42501" }) === false, "only a stored row counts as invited");
+
+  reset();
+  localStorage.setItem("sf_local", JSON.stringify({
+    bands: [], songs: [], gigs: [], playlists: [], playlist_songs: [],
+    playlist_set_drummers: [], invites: [{ id: "old", band_id: 2, email: "ada@example.com", role: "editor" }], band_members: memberRows,
+  }));
+  sb.enableLocal();
+  const many = await inviteToBands(sb, {
+    targets: [bandRows[0], bandRows[1], { id: 8, name: "Neu" }],
+    addr: "ada@example.com",
+    role: "manager",
+    members: memberRows,
+    invites: await sb.query("invites", { select: "band_id,email" }),
+  });
+  assert(many.message === "in 2 Bands eingeladen, bei Combo schon dabei", "local invites skip the band that already has the person");
+  assert(many.failed.length === 0 && many.invited.join(",") === "Hardy's,Neu", "the other bands are invited");
+  const storedInvites = await sb.query("invites", { select: "*" });
+  const adaInvites = storedInvites.filter(row => row.email === "ada@example.com");
+  assert(adaInvites.length === 3, "open invite is kept and two new rows are stored");
+  assert(adaInvites.filter(row => row.role === "manager").length === 2, "new invites keep the chosen role");
+  assert(adaInvites.some(row => String(row.band_id) === "2" && row.role === "editor"), "the existing invite is not replaced");
+
+  reset();
+  const roleToken = fakeJwt(nowSec() + 3600);
+  seedUser(roleToken, { refresh_token: "rt-invite", expires_at: nowSec() + 3600 });
+  const inviteBodies = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes("/rest/v1/invites")) {
+      const body = JSON.parse(opts.body);
+      inviteBodies.push(body);
+      if (body.role) return jsonResponse(400, { code: "PGRST204", message: "role column missing" });
+      return jsonResponse(201, [{ id: 42, band_id: body.band_id, email: body.email }]);
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const fallback = await insertInvite(sb, 7, "neu@example.com", "viewer");
+  assert(inviteRowOk(fallback) && fallback.id === 42, "missing role column falls back to an invite without role");
+  assert(inviteBodies.length === 2 && inviteBodies[0].role === "viewer" && inviteBodies[1].role == null, "fallback insert drops only the role");
+
+  reset();
+  seedUser(fakeJwt(nowSec() + 3600), { refresh_token: "rt-rls", expires_at: nowSec() + 3600 });
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes("/rest/v1/invites")) {
+      const body = JSON.parse(opts.body);
+      if (body.band_id === 8) return jsonResponse(403, { code: "42501", message: "new row violates row-level security policy for table \"invites\"" });
+      return jsonResponse(201, [{ id: 11, band_id: body.band_id, email: body.email, role: body.role }]);
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const partial = await inviteToBands(sb, {
+    targets: [{ id: 1, name: "Hardy's" }, { id: 8, name: "Combo" }],
+    addr: "neu@example.com",
+    role: "editor",
+    members: [],
+    invites: [],
+  });
+  assert(partial.invited.join(",") === "Hardy's" && partial.failed.length === 1 && partial.failed[0].rls === true, "one band can succeed when another is blocked");
+  assert(partial.message === "in 1 Band eingeladen, bei Combo hat's nicht geklappt, die freigabe lässt das nicht zu", "a blocked band is named instead of retried");
 
   if (failed) {
     console.error(failed + " assertion(s) failed");
