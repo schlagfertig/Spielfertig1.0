@@ -66,7 +66,7 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, mem
       <main style={{ maxWidth:shellMax, margin:"0 auto", padding: narrow ? "14px 12px 28px" : "20px 16px", minWidth:0, overflowX: wideEditor ? "visible" : "hidden" }}>
         {tab==="songs"   &&<SongDatabase band={band} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={allBands} canEdit={canEdit} canDelete={caps.deleteSongs} onRefresh={onRefresh} show={show}/>}
         {tab==="setlist" &&<SetlistManager band={band} allSongs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} canEdit={canEdit} canManage={canManage} onRefresh={onRefresh} show={show} theme={theme} toggleTheme={toggleTheme} startGig={startGig} onGigConsumed={onGigConsumed} onWideEditor={onWideEditor}/>}
-        {tab==="members" &&<MemberManager band={band} user={user} members={members} canManage={canManage} canLeave={caps.leave} show={show} onRefresh={onRefresh}/>}
+        {tab==="members" &&<MemberManager band={band} user={user} members={members} bands={allBands} canManage={canManage} canLeave={caps.leave} show={show} onRefresh={onRefresh}/>}
       </main>
     </div>
   );

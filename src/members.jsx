@@ -1,14 +1,19 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { C, sb } from "./core";
 import { Btn, Field, SealLine, Spinner } from "./ui";
 import { ROLE_OPTIONS, roleLabel } from "./roles";
+import { insertInvite, inviteButtonLabel, inviteRowOk, inviteToBands, isInviteRlsBlock, manageableBands } from "./inviteBands";
 
-function MemberManager({ band, user, members, canManage, canLeave, show, onRefresh }) {
+function MemberManager({ band, user, members, bands, canManage, canLeave, show, onRefresh }) {
   const [invites, setInvites] = useState([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("editor");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [picked, setPicked] = useState(() => new Set([String(band.id)]));
+  const manageable = useMemo(() => manageableBands(bands, user, members, band), [bands, user, members, band]);
+  const showList = manageable.length > 1;
+  const checkedCount = showList ? manageable.filter(b => picked.has(String(b.id))).length : 1;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -20,23 +25,56 @@ function MemberManager({ band, user, members, canManage, canLeave, show, onRefre
   }, [band.id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setPicked(new Set([String(band.id)])); }, [band.id]);
 
   const team = (members || []).filter(m => String(m.band_id) === String(band.id));
   const isOwner = user && String(band.user_id) === String(user.id);
 
+  const toggleBand = (id) => {
+    const key = String(id);
+    setPicked(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const sendInvite = async () => {
     const addr = email.trim().toLowerCase();
-    if (!addr) return;
+    if (!addr || saving) return;
+    const targets = showList ? manageable.filter(b => picked.has(String(b.id))) : [band];
+    if (!targets.length) return;
     setSaving(true);
     try {
-      let row = await sb.insert("invites", { band_id: band.id, email: addr, role });
-      if (row && row.code === "PGRST204") row = await sb.insert("invites", { band_id: band.id, email: addr });
-      if (!row || row.id == null) throw new Error((row && (row.message || row.msg)) || "hat nicht geklappt");
-      setEmail("");
-      show("einladung ist raus.");
-      await load();
+      if (!showList) {
+        const row = await insertInvite(sb, band.id, addr, role);
+        if (!inviteRowOk(row)) throw new Error((row && (row.message || row.msg)) || "hat nicht geklappt");
+        setEmail("");
+        show("einladung ist raus.");
+        await load();
+        return;
+      }
+      let knownMembers = Array.isArray(members) ? members : [];
+      try {
+        const mem = await sb.query("band_members", { select: "band_id,email" });
+        if (Array.isArray(mem)) knownMembers = mem;
+      } catch (_) {}
+      const inv = await sb.query("invites", { select: "band_id,email" });
+      if (!Array.isArray(inv)) {
+        show(isInviteRlsBlock(inv)
+          ? "offene einladungen lassen sich nicht prüfen, die freigabe lässt das nicht zu."
+          : "offene einladungen konnten nicht geprüft werden.", "error");
+        return;
+      }
+      const result = await inviteToBands(sb, { targets, addr, role, members: knownMembers, invites: inv });
+      show(result.message, result.failed.length ? "error" : "success");
+      if (result.invited.length) {
+        setEmail("");
+        await load();
+      }
     } catch (e) { show(e.message || "hat nicht geklappt", "error"); }
-    setSaving(false);
+    finally { setSaving(false); }
   };
 
   const changeInviteRole = async (inv, next) => {
@@ -96,15 +134,39 @@ function MemberManager({ band, user, members, canManage, canLeave, show, onRefre
       {canManage && (
         <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:6, padding:14 }}>
           <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>+ einladen</div>
-          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+          <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
             <div style={{ flex:"1 1 180px" }}>
               <Field value={email} onChange={setEmail} placeholder="e-mail"/>
             </div>
             <select value={role} onChange={e => setRole(e.target.value)} style={{ background:"#161a1d", border:"1px solid #222", color:C.white, borderRadius:4, padding:"9px 12px", fontSize:13, fontFamily:"inherit" }}>
               {ROLE_OPTIONS.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
-            <Btn onClick={sendInvite} disabled={!email.trim() || saving} style={{ textTransform:"none" }}>einladen</Btn>
+            {!showList && (
+              <Btn onClick={sendInvite} disabled={!email.trim() || saving} style={{ textTransform:"none" }}>einladen</Btn>
+            )}
           </div>
+          {showList && (
+            <div style={{ marginTop:12 }}>
+              <div style={{ color:C.grayDim, fontSize:12, marginBottom:4 }}>In diesen Bands einladen</div>
+              <div style={{ display:"flex", flexDirection:"column" }}>
+                {manageable.map(b => (
+                  <label key={b.id} style={{ display:"flex", alignItems:"center", gap:10, minHeight:44, color:C.white, fontSize:15, cursor:"pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={picked.has(String(b.id))}
+                      onChange={() => toggleBand(b.id)}
+                      disabled={saving}
+                      style={{ width:20, height:20, accentColor:C.teal, flexShrink:0 }}
+                    />
+                    <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis" }}>{b.name}</span>
+                  </label>
+                ))}
+              </div>
+              <div style={{ marginTop:4 }}>
+                <Btn onClick={sendInvite} disabled={!email.trim() || saving || checkedCount === 0} style={{ textTransform:"none" }}>{inviteButtonLabel(checkedCount)}</Btn>
+              </div>
+            </div>
+          )}
           <div style={{ color:C.grayDim, fontSize:12, marginTop:8, lineHeight:1.45 }}>
             die person meldet sich mit dieser e-mail an und ist dann dabei. die rolle kannst du später noch ändern.
           </div>
