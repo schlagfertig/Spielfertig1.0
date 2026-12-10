@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { C, sb, getBandLogo, bandLogoImgStyle, glassStyle, pageWash } from "./core";
+import { useEffect, useRef, useState } from "react";
+import { C, sb, getBandLogo, bandLogoImgStyle, glassStyle, pageWash, orderBands, readBandOrder } from "./core";
 import { packFromExport, importPackIntoAccount } from "./takeover";
 import { Btn, Field, Badge, Modal, SealLine, Spinner, BrandWordmark, LiveMark } from "./ui";
 import { LegalLinks } from "./legal";
@@ -160,6 +160,11 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
   const [delStep, setDelStep] = useState(0);
   const [delBusy, setDelBusy] = useState(false);
   const [delError, setDelError] = useState("");
+  const [orderIds, setOrderIds] = useState(() => readBandOrder() || []);
+  const [orderEdit, setOrderEdit] = useState(false);
+  const [orderHint, setOrderHint] = useState("");
+  const editingRef = useRef(false);
+  const savingOrder = useRef(false);
 
   const openBackup = () => {
     setBackupIds((bands||[]).map(b => b.id));
@@ -189,6 +194,52 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
   };
 
   const accountMode = user && user.id !== "local";
+  const shownBands = orderBands(bands, orderIds);
+
+  useEffect(() => {
+    if (!accountMode) return undefined;
+    let cancel = false;
+    sb.auth.loadBandOrder().then(ids => {
+      if (cancel || editingRef.current || !Array.isArray(ids)) return;
+      setOrderIds(ids);
+    }).catch(() => {});
+    return () => { cancel = true; };
+  }, [accountMode]);
+
+  const startOrderEdit = () => {
+    setOrderIds(orderBands(bands, orderIds).map(b => b.id));
+    editingRef.current = true;
+    setOrderEdit(true);
+  };
+  const moveBand = (id, dir) => {
+    setOrderIds(prev => {
+      const current = orderBands(bands, prev).map(b => b.id);
+      const i = current.findIndex(x => String(x) === String(id));
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= current.length) return current;
+      const next = current.slice();
+      const swap = next[i];
+      next[i] = next[j];
+      next[j] = swap;
+      return next;
+    });
+  };
+  const finishOrder = async () => {
+    if (savingOrder.current) return;
+    savingOrder.current = true;
+    const ids = orderBands(bands, orderIds).map(b => b.id);
+    setOrderIds(ids);
+    editingRef.current = false;
+    setOrderEdit(false);
+    try {
+      const result = await sb.auth.saveBandOrder(ids);
+      if (!result || result.ok === false) setOrderHint("Reihenfolge nur auf diesem Gerät gespeichert.");
+      else setOrderHint("");
+    } catch (_) {
+      setOrderHint("Reihenfolge nur auf diesem Gerät gespeichert.");
+    }
+    savingOrder.current = false;
+  };
   const runImport = async () => {
     if (!importText.trim()) return;
     setImporting(true);
@@ -312,21 +363,53 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
       <main style={{ flex:1, minHeight:0, overflowY:"auto", WebkitOverflowScrolling:"touch", maxWidth:760, margin:"0 auto", padding:"28px 20px", width:"100%", boxSizing:"border-box" }}>
         <div style={{ marginBottom:20 }}>
           <div style={{ color:C.teal, fontSize:11, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", marginBottom:6 }}>Bands</div>
-          <h2 style={{ color:C.white, fontSize:22, fontWeight:800, margin:0, fontFamily:"'Raleway',sans-serif" }}>Welche Band spielst du?</h2>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}>
+            <h2 style={{ color:C.white, fontSize:22, fontWeight:800, margin:0, fontFamily:"'Raleway',sans-serif" }}>Welche Band spielst du?</h2>
+            {(shownBands.length >= 2 || orderEdit) && (
+              <button type="button" onClick={() => orderEdit ? finishOrder() : startOrderEdit()}
+                style={{
+                  background: orderEdit ? C.teal : "rgba(92,200,184,0.12)",
+                  color: orderEdit ? "#06120f" : C.teal,
+                  border: "1px solid " + (orderEdit ? C.teal : "rgba(255,255,255,0.22)"),
+                  borderRadius: 12,
+                  padding: "10px 14px",
+                  minHeight: 44,
+                  fontWeight: 800,
+                  fontSize: 14,
+                  fontFamily: "inherit",
+                  cursor: "pointer",
+                  letterSpacing: "0.01em",
+                  flexShrink: 0,
+                }}>
+                {orderEdit ? "Fertig" : "Reihenfolge ändern"}
+              </button>
+            )}
+          </div>
+          {orderHint && (
+            <div style={{ color:"#d4a843", fontSize:13, lineHeight:1.45, marginTop:10 }}>{orderHint}</div>
+          )}
         </div>
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))", gap:14 }}>
-            {bands.map(band=>{
+        <div style={{ display:"grid", gridTemplateColumns: orderEdit ? "1fr" : "repeat(auto-fill,minmax(260px,1fr))", gap:14 }}>
+            {shownBands.map((band, index)=>{
               const count = songs.filter(s=>s.band_id===band.id).length;
               const logo = getBandLogo(band.name);
+              const arrowBtn = {
+                width: 48, height: 48, borderRadius: 12, flexShrink: 0,
+                background: "rgba(92,200,184,0.12)",
+                border: "1px solid rgba(92,200,184,0.45)",
+                color: C.teal, fontSize: 22, fontWeight: 800, lineHeight: 1,
+                cursor: "pointer", fontFamily: "inherit",
+                display: "flex", alignItems: "center", justifyContent: "center",
+              };
               return (
-                <div key={band.id} onClick={()=>onSelect(band)}
+                <div key={band.id} onClick={()=>{ if (!orderEdit) onSelect(band); }}
                   style={{
                     ...glassStyle({
                       borderRadius: 22,
                       background: "rgba(22, 30, 34, 0.16)",
                       backgroundImage: "linear-gradient(165deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.04) 36%, transparent 62%)",
                     }),
-                    cursor:"pointer",
+                    cursor: orderEdit ? "default" : "pointer",
                     position:"relative",
                     overflow:"hidden",
                     display:"flex",
@@ -334,7 +417,7 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                     boxShadow:"0 0 0 0 transparent",
                     transition:"border-color .15s, transform .15s",
                   }}
-                  onMouseEnter={e=>{e.currentTarget.style.borderColor=C.teal;e.currentTarget.style.transform="translateY(-2px)";}}
+                  onMouseEnter={e=>{ if (orderEdit) return; e.currentTarget.style.borderColor=C.teal;e.currentTarget.style.transform="translateY(-2px)";}}
                   onMouseLeave={e=>{e.currentTarget.style.borderColor="#1c1c1c";e.currentTarget.style.transform="none";}}>
                   <div style={{ position:"absolute", top:0, left:0, right:0, height:3, background:band.color || C.teal }}/>
                   <div style={{ minHeight:132, display:"flex", alignItems:"center", justifyContent:"center", padding:"28px 20px 16px" }}>
@@ -350,9 +433,19 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                       <span style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.08em", textTransform:"uppercase" }}>Songs & Setlist</span>
                       <Badge color={band.color || C.teal}>{count} Songs</Badge>
                     </div>
+                    {orderEdit && (
+                      <div style={{ display:"flex", gap:8, marginTop:12 }}>
+                        {index > 0 && (
+                          <button type="button" aria-label={band.name + " nach oben"} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, -1); }} style={arrowBtn}>↑</button>
+                        )}
+                        {index < shownBands.length - 1 && (
+                          <button type="button" aria-label={band.name + " nach unten"} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, 1); }} style={arrowBtn}>↓</button>
+                        )}
+                      </div>
+                    )}
                     {(() => {
                       const next = nextGigFor(band, gigs);
-                      if (!next) return null;
+                      if (!next || orderEdit) return null;
                       return (
                         <button type="button" onClick={(e)=>{ e.stopPropagation(); if (onOpenNext) onOpenNext(band, next); else onSelect(band); }}
                           style={{
