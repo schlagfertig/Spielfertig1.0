@@ -345,7 +345,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v93"), "service worker cache bumped to v93");
+  assert(swSrc.includes("spielfertig-v94"), "service worker cache bumped to v94");
+  assert(!swSrc.includes("spielfertig-v93"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v92"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v91"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v90"), "does not reuse the previous cache name");
@@ -495,6 +496,108 @@ async function run() {
   });
   assert(partial.invited.join(",") === "Hardy's" && partial.failed.length === 1 && partial.failed[0].rls === true, "one band can succeed when another is blocked");
   assert(partial.message === "in 1 Band eingeladen, bei Combo hat's nicht geklappt, die freigabe lässt das nicht zu", "a blocked band is named instead of retried");
+
+  const landingSrc = readFileSync(new URL("../src/landing.jsx", import.meta.url), "utf8");
+  assert(landingSrc.includes("Reihenfolge ändern"), "band list can start a reorder");
+  assert(landingSrc.includes('"Fertig"'), "reorder ends with Fertig");
+  assert(landingSrc.includes("Reihenfolge nur auf diesem Gerät gespeichert."), "failed sync keeps a German hint");
+  assert(landingSrc.includes("saveBandOrder"), "fertig saves through the auth helper");
+  assert(landingSrc.includes("if (!orderEdit) onSelect"), "a band does not open while reordering");
+
+  reset();
+  seedUser(fakeJwt(nowSec() + 3600), { refresh_token: "rt-order", expires_at: nowSec() + 3600 });
+  const orderKey = "sf_band_order:user-1";
+  localStorage.setItem(orderKey, JSON.stringify(["stale"]));
+  let orderPuts = [];
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || "GET";
+    if (String(url).includes("/auth/v1/user") && method === "GET") {
+      return jsonResponse(200, { id: "user-1", user_metadata: { display_name: "Tom", theme: "dark", band_order: ["from-account"] } });
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const preferred = await sb.auth.loadBandOrder();
+  assert(preferred.join(",") === "from-account", "user_metadata band_order wins over the cache");
+  assert(JSON.parse(localStorage.getItem(orderKey)).join(",") === "from-account", "account order refreshes the cache");
+
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || "GET";
+    if (String(url).includes("/auth/v1/user") && method === "GET") {
+      return jsonResponse(200, { id: "user-1", user_metadata: { display_name: "Tom", theme: "dark", band_order: ["old"] } });
+    }
+    if (String(url).includes("/auth/v1/user") && method === "PUT") {
+      orderPuts.push(JSON.parse(opts.body));
+      return jsonResponse(200, { id: "user-1" });
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const saved = await sb.auth.saveBandOrder(["b2", "b1"]);
+  assert(saved.ok === true && saved.remote === true, "band order is saved to the account");
+  assert(orderPuts.length === 1 && orderPuts[0].data.band_order.join(",") === "b2,b1", "PUT sends band_order");
+  assert(orderPuts[0].data.display_name === "Tom" && orderPuts[0].data.theme === "dark", "other user_metadata keys stay");
+  assert(!("password" in orderPuts[0]), "band order update does not send a password");
+  assert(JSON.parse(localStorage.getItem(orderKey)).join(",") === "b2,b1", "saved order is cached");
+
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || "GET";
+    if (String(url).includes("/auth/v1/user") && method === "GET") {
+      return jsonResponse(200, { id: "user-1", user_metadata: { display_name: "Tom" } });
+    }
+    if (String(url).includes("/auth/v1/user") && method === "PUT") {
+      return jsonResponse(500, { message: "netz weg" });
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const failedSave = await sb.auth.saveBandOrder(["kept"]);
+  assert(failedSave.ok === false, "a failed sync is reported");
+  assert(JSON.parse(localStorage.getItem(orderKey)).join(",") === "kept", "failed sync keeps the local order");
+
+  localStorage.setItem(orderKey, JSON.stringify(["offline-cache"]));
+  globalThis.fetch = async () => jsonResponse(500, { message: "offline" });
+  const offlineOrder = await sb.auth.loadBandOrder();
+  assert(offlineOrder.join(",") === "offline-cache", "offline load keeps the cached order");
+
+  let heldGet = 0;
+  let loadStarted;
+  const loadEntered = new Promise(resolve => { loadStarted = resolve; });
+  let releaseHeld;
+  const held = new Promise(resolve => { releaseHeld = resolve; });
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || "GET";
+    if (String(url).includes("/auth/v1/user") && method === "GET") {
+      heldGet += 1;
+      if (heldGet === 1) {
+        loadStarted();
+        await held;
+      }
+      return jsonResponse(200, { id: "user-1", user_metadata: { display_name: "Tom", band_order: ["old"] } });
+    }
+    if (String(url).includes("/auth/v1/user") && method === "PUT") {
+      const body = JSON.parse(opts.body);
+      assert(body.data.display_name === "Tom" && body.data.band_order.join(",") === "new", "save merges onto the latest metadata");
+      return jsonResponse(200, { id: "user-1" });
+    }
+    return jsonResponse(500, { message: "unexpected fetch" });
+  };
+  const staleLoad = sb.auth.loadBandOrder();
+  await loadEntered;
+  const duringLoad = await sb.auth.saveBandOrder(["new"]);
+  releaseHeld();
+  const afterStale = await staleLoad;
+  assert(duringLoad.ok === true, "save during a load still reaches the account");
+  assert(afterStale.join(",") === "new", "a late account read does not roll back the new order");
+  assert(JSON.parse(localStorage.getItem(orderKey)).join(",") === "new", "cache stays on the saved order");
+
+  reset();
+  sb.enableLocal();
+  let localFetches = 0;
+  globalThis.fetch = async () => { localFetches += 1; return jsonResponse(500, { message: "should not fetch" }); };
+  const localSaved = await sb.auth.saveBandOrder(["L2", "L1"]);
+  assert(localSaved.ok === true && localSaved.remote === false, "local mode saves without an account");
+  assert(localFetches === 0, "local mode does not call auth");
+  assert(JSON.parse(localStorage.getItem("sf_band_order:local")).join(",") === "L2,L1", "local mode uses its own cache");
+  const localLoaded = await sb.auth.loadBandOrder();
+  assert(localLoaded.join(",") === "L2,L1" && localFetches === 0, "local mode reads only localStorage");
 
   if (failed) {
     console.error(failed + " assertion(s) failed");

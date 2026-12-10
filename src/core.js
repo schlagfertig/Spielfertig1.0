@@ -358,6 +358,62 @@ function matchFilter(row, filter) {
     return true;
   });
 }
+function orderBands(bands, storedIds) {
+  const list = Array.isArray(bands) ? bands.filter(band => band && band.id != null) : [];
+  const ids = Array.isArray(storedIds) ? storedIds : [];
+  const at = new Map();
+  list.forEach((band, i) => {
+    const key = String(band.id);
+    if (!at.has(key)) at.set(key, i);
+  });
+  const used = new Set();
+  const ordered = [];
+  ids.forEach(id => {
+    if (id == null || id === "") return;
+    const key = String(id);
+    if (used.has(key) || !at.has(key)) return;
+    used.add(key);
+    ordered.push(list[at.get(key)]);
+  });
+  list.forEach(band => {
+    const key = String(band.id);
+    if (used.has(key)) return;
+    used.add(key);
+    ordered.push(band);
+  });
+  return ordered;
+}
+
+function bandOrderStorageKey() {
+  if (sb._local) return "sf_band_order:local";
+  try {
+    const raw = localStorage.getItem("sf_user");
+    const user = raw ? JSON.parse(raw) : null;
+    if (user && user.id) return "sf_band_order:" + user.id;
+  } catch (_) {}
+  return "sf_band_order";
+}
+
+let bandOrderRev = 0;
+
+function readBandOrder() {
+  try {
+    const raw = localStorage.getItem(bandOrderStorageKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeBandOrder(ids) {
+  bandOrderRev += 1;
+  try {
+    localStorage.setItem(bandOrderStorageKey(), JSON.stringify(Array.isArray(ids) ? ids : []));
+  } catch (_) {}
+}
+
 function applyOrder(rows, order) {
   if (!order) return rows;
   const keys = String(order).split(",").map(k => {
@@ -593,6 +649,49 @@ const sb = {
       if (!out.res.ok) throw new Error(json.msg || json.error_description || json.message || "Update fehlgeschlagen");
       return json;
     },
+    async getUser() {
+      if (sb._local || !sb._token) return null;
+      const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/auth/v1/user", {
+        method: "GET",
+        headers: sb.headers(),
+      }, 20000));
+      const json = out.json || {};
+      if (!out.res.ok) throw new Error(json.msg || json.error_description || json.message || "Nutzer konnte nicht geladen werden");
+      return json;
+    },
+    async loadBandOrder() {
+      const cached = readBandOrder();
+      if (sb._local || !sb._token) return cached || [];
+      const rev = bandOrderRev;
+      try {
+        const user = await sb.auth.getUser();
+        if (rev !== bandOrderRev) return readBandOrder() || [];
+        const meta = user && user.user_metadata;
+        if (meta && typeof meta === "object" && Array.isArray(meta.band_order)) {
+          writeBandOrder(meta.band_order);
+          return meta.band_order.slice();
+        }
+      } catch (_) {}
+      return readBandOrder() || cached || [];
+    },
+    async saveBandOrder(ids) {
+      const order = Array.isArray(ids) ? ids.slice() : [];
+      writeBandOrder(order);
+      if (sb._local || !sb._token) return { ok: true, remote: false };
+      try {
+        let meta = {};
+        try {
+          const user = await sb.auth.getUser();
+          const current = user && user.user_metadata;
+          if (current && typeof current === "object" && !Array.isArray(current)) meta = { ...current };
+        } catch (_) {}
+        meta.band_order = order;
+        await sb.auth.updateUser({ data: meta });
+        return { ok: true, remote: true };
+      } catch (err) {
+        return { ok: false, remote: false, error: err && err.message ? err.message : "speichern fehlgeschlagen" };
+      }
+    },
     async deleteAccount() {
       if (sb._local || !sb._token) throw new Error("nicht angemeldet");
       const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/rpc/delete_own_account", {
@@ -697,5 +796,6 @@ export {
   LOGO_HARDYS_DATA, fetchWithTimeout, sb, THEMES, C, applyTheme, SETS, setDrummerName, DRUMMER_COLORS,
   AUTH_EXPIRED_HINT, acceptLists, tokenExpiresSoon, jwtExpMs, isExpiredJwt,
   EXTRA_DRUMMER_PALETTE, dStyle,
-  parseDuration, fmtDuration, sumDuration
+  parseDuration, fmtDuration, sumDuration,
+  orderBands, readBandOrder
 };
