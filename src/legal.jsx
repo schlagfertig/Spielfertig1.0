@@ -25,10 +25,39 @@ function addressLines() {
   return lines;
 }
 
-export function LegalLinks({ dim }) {
-  const color = dim ? "#3a3a3a" : C.grayDim;
+const LEGAL_RETURN_KEY = "sf_legal_return";
+const pageStartedAt = Date.now();
+
+export function stageLegalReturn(bandId, tab) {
+  if (bandId == null || bandId === "") return;
+  try {
+    sessionStorage.setItem(LEGAL_RETURN_KEY, JSON.stringify({ bandId: String(bandId), tab: tab || "", at: Date.now() }));
+  } catch (_) {}
+}
+
+export function takeLegalReturn() {
+  let raw = "";
+  try { raw = sessionStorage.getItem(LEGAL_RETURN_KEY) || ""; } catch (_) { return null; }
+  if (!raw) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (_) { parsed = { bandId: raw, tab: "" }; }
+  if (!parsed || parsed.bandId == null || parsed.bandId === "") return null;
+  if (parsed.at && parsed.at >= pageStartedAt) return null;
+  try { sessionStorage.removeItem(LEGAL_RETURN_KEY); } catch (_) {}
+  return { bandId: String(parsed.bandId), tab: parsed.tab || "" };
+}
+
+export function LegalLinks({ dim, tone, returnBandId, returnTab }) {
+  let color = C.grayDim;
+  if (tone === "band") color = C.bg === "#f4f4f2" ? "#5c636a" : "#9aa0a6";
+  else if (dim) color = "#9aa0a6";
+  const onClick = (e) => {
+    if (returnBandId == null || returnBandId === "") return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    stageLegalReturn(returnBandId, returnTab);
+  };
   const link = (page, label) => (
-    <a href={"?legal=" + page} style={{ color, textDecoration:"none", letterSpacing:"0.08em" }}>{label}</a>
+    <a href={"?legal=" + page} onClick={onClick} style={{ color, textDecoration:"none", letterSpacing:"0.08em" }}>{label}</a>
   );
   return (
     <div style={{ display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap", fontSize:10, textTransform:"uppercase" }}>

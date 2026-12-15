@@ -345,7 +345,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v94"), "service worker cache bumped to v94");
+  assert(swSrc.includes("spielfertig-v95"), "service worker cache bumped to v95");
+  assert(!swSrc.includes("spielfertig-v94"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v93"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v92"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v91"), "does not reuse the previous cache name");
@@ -387,6 +388,10 @@ async function run() {
 
   const membersSrc = readFileSync(new URL("../src/members.jsx", import.meta.url), "utf8");
   const detailSrc = readFileSync(new URL("../src/bandDetail.jsx", import.meta.url), "utf8");
+  assert(membersSrc.includes("LegalLinks"), "team area shows impressum and datenschutz");
+  assert(membersSrc.includes('returnTab="members"'), "legal links from the team remember the band");
+  const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
+  assert(!gigSrc.includes("LegalLinks") && !gigSrc.includes("?legal="), "gig mode has no legal links");
   assert(membersSrc.includes("In diesen Bands einladen"), "team invite lists manageable bands");
   assert(membersSrc.includes("die person meldet sich mit dieser e-mail an und ist dann dabei. die rolle kannst du später noch ändern."), "invite hint stays");
   assert(membersSrc.includes("einladung ist raus."), "one band still uses the old confirmation");
