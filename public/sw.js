@@ -1,5 +1,5 @@
 // SCHLAGFERTIG LIVE – Service Worker
-const CACHE = 'spielfertig-v95';
+const CACHE = 'spielfertig-v98';
 const PRECACHE = ['/', '/index.html', '/Logo-light.png', '/logo-schlagfertig.png', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/favicon.ico'];
 
 self.addEventListener('install', e => {
