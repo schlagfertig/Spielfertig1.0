@@ -7,6 +7,8 @@ import { SongFold, FoldBtn } from "./songPanels";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialties, chartSummary } from "./chart";
 import { useWakeLock } from "./wakeLock";
+import { hapticTap } from "./haptics";
+import { isPedalTypingTarget, pedalKeyDecision, pedalNeighbor, pedalShouldSwallow } from "./gigPedal";
 import {
   skipStorageKey, playNextStorageKey,
   parseSkipped, toggleSkipped, parsePlayNext, serializePlayNext, togglePlayNext,
@@ -69,9 +71,7 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
     const clearTimer = () => {
       if (g.timer) { clearTimeout(g.timer); g.timer = null; }
     };
-    const buzz = () => {
-      try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {}
-    };
+    const buzz = () => { hapticTap(); };
     const down = (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const node = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
@@ -239,6 +239,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const [meterOverride, setMeterOverride] = useState({});
   const listRef = useRef(null);
   const nowRef = useRef(null);
+  const pedalRef = useRef({ nextSong: null, prevSong: null, selectSong: () => {} });
   const screenOn = useWakeLock(true);
   const offline = useOffline();
 
@@ -274,6 +275,49 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
     return () => cancelAnimationFrame(id);
   }, [currentSongId]);
 
+  useEffect(() => {
+    let lastAt = Number.NEGATIVE_INFINITY;
+    const clock = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const onKeyDown = (e) => {
+      const decision = pedalKeyDecision({
+        key: e.key,
+        code: e.code,
+        repeat: !!e.repeat,
+        typing: isPedalTypingTarget(e.target),
+        altKey: !!e.altKey,
+        ctrlKey: !!e.ctrlKey,
+        metaKey: !!e.metaKey,
+        now: clock(),
+        lastAt,
+      });
+      if (!decision.prevent) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      if (!decision.step) return;
+      lastAt = decision.lastAt;
+      const song = decision.direction === "back" ? pedalRef.current.prevSong : pedalRef.current.nextSong;
+      pedalRef.current.selectSong(song);
+    };
+    const onKeyUp = (e) => {
+      if (!pedalShouldSwallow({
+        key: e.key,
+        code: e.code,
+        typing: isPedalTypingTarget(e.target),
+        altKey: !!e.altKey,
+        ctrlKey: !!e.ctrlKey,
+        metaKey: !!e.metaKey,
+      })) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, []);
+
   const skipSet = new Set(skipped);
   const isSkipped = (song) => skipSet.has(song.ps_id);
   const toggleSkip = (song, e) => {
@@ -307,6 +351,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
 
   const selectSong = (song) => {
     if (!song || isSkipped(song)) return;
+    hapticTap();
     setCurrentSongId(song.ps_id);
   };
 
@@ -336,7 +381,11 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const live = orderedSongs.filter(s => !skipSet.has(s.ps_id));
   const current = live.find(s => s.ps_id === currentSongId) || null;
   const currentLiveIdx = current ? live.findIndex(s => s.ps_id === current.ps_id) : -1;
-  const nextSong = currentLiveIdx >= 0 ? (live[currentLiveIdx + 1] || null) : (live[0] || null);
+  const nextSong = pedalNeighbor(live, currentSongId, "forward");
+  const prevSong = pedalNeighbor(live, currentSongId, "back");
+  pedalRef.current.nextSong = nextSong;
+  pedalRef.current.prevSong = prevSong;
+  pedalRef.current.selectSong = selectSong;
   const nextChart = nextSong ? songChart(nextSong) : null;
   const nextChartText = nextChart && hasChart(nextChart) ? chartSummary(nextChart) : "";
   const bpmNow = current && current.bpm > 0 ? current.bpm : 0;
@@ -587,6 +636,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           nextChartText={nextChartText}
           narrow={narrow}
           showClick={showClickDock}
+          onMetronome={() => hapticTap()}
           onNext={() => selectSong(nextSong)}
         />
       )}
