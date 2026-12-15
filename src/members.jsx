@@ -3,6 +3,7 @@ import { C, sb } from "./core";
 import { Btn, Field, SealLine, Spinner } from "./ui";
 import { ROLE_OPTIONS, roleLabel } from "./roles";
 import { insertInvite, inviteButtonLabel, inviteRowOk, inviteToBands, isInviteRlsBlock, manageableBands } from "./inviteBands";
+import { LegalLinks } from "./legal";
 
 function MemberManager({ band, user, members, bands, canManage, canLeave, show, onRefresh }) {
   const [invites, setInvites] = useState([]);
@@ -216,6 +217,9 @@ function MemberManager({ band, user, members, bands, canManage, canLeave, show, 
       {canLeave && (
         <Btn variant="ghost" onClick={leave} disabled={saving} style={{ textTransform:"none" }}>aus der band gehen</Btn>
       )}
+      <div style={{ marginTop: 22 }}>
+        <LegalLinks tone="band" returnBandId={band.id} returnTab="members"/>
+      </div>
     </div>
   );
 }

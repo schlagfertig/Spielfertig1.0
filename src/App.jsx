@@ -4,7 +4,7 @@ import { SealIcon, Spinner, Toast, Btn } from "./ui";
 import { AuthScreen } from "./auth";
 import { BandDetail, Landing } from "./bands";
 import { SharedView } from "./shared";
-import { LegalView } from "./legal";
+import { LegalView, takeLegalReturn } from "./legal";
 import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, dropExistingBands, accountBandNames, importPackIntoAccount } from "./takeover";
 import { consumeAddressBarShare } from "./songShareImport";
 
@@ -23,6 +23,7 @@ export default function App() {
   const [playlistSongs, setPS]     = useState(_cache?.ps || []);
   const [members,       setMembers]= useState([]);
   const [selBand,       setSelBand]= useState(null);
+  const [openTab,      setOpenTab]= useState(null);
   const [gigIntent, setGigIntent] = useState(null);
   const [loading,       setLoading]= useState(!_cache);
   const [toast,         setToast]  = useState(null);
@@ -103,6 +104,14 @@ export default function App() {
       } else {
         const [_b, _s, _g, _pl, _ps, _mem] = got.rows;
         setBands(_b); setSongs(_s); setGigs(_g); setPls(_pl); setPS(_ps); setMembers(_mem);
+        const back = takeLegalReturn();
+        if (back) {
+          const band = _b.find(b => String(b.id) === back.bandId);
+          if (band) {
+            setOpenTab(back.tab === "members" ? "members" : null);
+            setSelBand(band);
+          }
+        }
         try {
           localStorage.setItem("sf_cache", JSON.stringify({ bands:_b, songs:_s, gigs:_g, pls:_pl, ps:_ps, ts:Date.now() }));
         } catch(_) {}
@@ -238,9 +247,9 @@ export default function App() {
       </div>
       {selBand ? (
         <BandDetail band={selBand} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={bands} members={members} user={user}
-          onBack={()=>{setSelBand(null);setGigIntent(null);}} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme} startGig={gigIntent} onGigConsumed={()=>setGigIntent(null)}/>
+          onBack={()=>{setSelBand(null);setGigIntent(null);setOpenTab(null);}} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme} startGig={gigIntent} onGigConsumed={()=>setGigIntent(null)} initialTab={openTab}/>
       ) : (
-        <Landing bands={bands} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} user={user} onSelect={setSelBand} onOpenNext={(band,gig)=>{setGigIntent(gig);setSelBand(band);}} onLogout={handleLogout} onLeaveLocal={leaveLocal} onDeleteAccount={handleDeleteAccount} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme}/>
+        <Landing bands={bands} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} user={user} onSelect={(band)=>{setOpenTab(null);setSelBand(band);}} onOpenNext={(band,gig)=>{setOpenTab(null);setGigIntent(gig);setSelBand(band);}} onLogout={handleLogout} onLeaveLocal={leaveLocal} onDeleteAccount={handleDeleteAccount} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme}/>
       )}
 
       {offer && (

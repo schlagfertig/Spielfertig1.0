@@ -6,8 +6,8 @@ import { SetlistManager } from "./setlist";
 import { MemberManager } from "./members";
 import { capsFor } from "./roles";
 
-function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed }) {
-  const [tab, setTab] = useState(startGig ? "setlist" : "songs");
+function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab }) {
+  const [tab, setTab] = useState(startGig ? "setlist" : (initialTab === "members" ? "members" : "songs"));
   useSwipeBack(onBack);
   const narrow = useIsNarrow();
   const [headOpen, setHeadOpen] = useState(false);
