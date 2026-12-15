@@ -1,0 +1,51 @@
+# iOS: Simulator-Check und TestFlight
+
+Die Hülle liegt unter `ios/`. Anzeigename auf dem Home-Bildschirm: **Schlagfertig‽ Live**. Kennung: `de.schlagfertig.live`. Version im Projekt: 1.0, Build 1. Abhängigkeiten kommen über CocoaPods, das ist die Vorgabe von Capacitor 7.6.
+
+Capacitor 7 legt das Deployment Target auf iOS 14.0. Der GitHub-Runner `macos-latest` hat nur Xcode 26, und das übersetzt kein Ziel unter iOS 15. Im Projekt und im Podfile steht deshalb **iOS 15.0**, sonst wird der Simulator-Check rot.
+
+Der Eintrag in App Store Connect existiert schon: Name „Schlagfertig‽ Live“, Apple-ID 6847477716, SKU `schlagfertig-live`. Keinen zweiten Eintrag anlegen.
+
+## Was von allein läuft
+
+`.github/workflows/ios-build.yml` baut die App für den iOS-Simulator, ohne Signatur und ohne Upload. Der Lauf startet bei einem Pull Request, der `ios/`, `capacitor.config.json`, `package.json` oder `package-lock.json` ändert, und zusätzlich von Hand unter Actions → **iOS Simulator** → Run workflow.
+
+Lokal, nach Änderungen an der Web-App:
+
+```bash
+npm run build:ios
+```
+
+Das ist `vite build` und danach `npx cap sync ios`. `ios/` nicht noch einmal mit `npx cap add ios` anlegen.
+
+## TestFlight, nur von Hand
+
+`.github/workflows/ios-testflight.yml` startet **nur** über Actions → **iOS TestFlight** → Run workflow. Es gibt keinen Lauf bei Push oder Pull Request. Fehlt ein Secret, bricht der Lauf sofort ab. Dann wird nichts signiert und nichts hochgeladen.
+
+Der Lauf macht ein Release-Archiv mit automatischer Signierung (`-allowProvisioningUpdates` und der App-Store-Connect-API-Schlüssel) und lädt es zu TestFlight hoch. Die Versionsnummer bleibt 1.0. Die Build-Nummer im hochgeladenen Archiv ist die Laufnummer von GitHub Actions, damit ein zweiter Upload nicht an Build 1 hängen bleibt. Im Repository bleibt Build 1 stehen.
+
+## Secrets
+
+Eintragen unter **GitHub → dieses Repository → Settings → Secrets and variables → Actions → New repository secret**. Repository-Secrets, nicht Environment-Secrets. Dieselben Namen, genau so:
+
+| Secret | Inhalt |
+| --- | --- |
+| `ASC_KEY_ID` | Key ID des API-Schlüssels, z. B. `AB12CD34EF` |
+| `ASC_ISSUER_ID` | Issuer ID, die UUID über der Schlüsselliste |
+| `ASC_KEY_P8` | Der komplette Text der Datei `AuthKey_<Key ID>.p8`, inklusive der Zeilen `-----BEGIN PRIVATE KEY-----` und `-----END PRIVATE KEY-----` |
+| `APPLE_TEAM_ID` | Team-ID, 10 Zeichen, aus dem Apple-Developer-Konto |
+
+Die `.p8`-Datei gibt es nur einmal beim Anlegen. Apple zeigt sie danach nicht wieder an. Nicht ins Repository legen, nicht committen.
+
+### Wo die Werte bei Apple stehen
+
+1. [App Store Connect](https://appstoreconnect.apple.com) → **Benutzer und Zugriffsrechte** → **Integrationen** → **App Store Connect API**.
+2. Team-Schlüssel erzeugen. Die Rolle muss Zertifikate und Profile anlegen dürfen, sonst scheitert die automatische Signierung. Dafür reicht in der Praxis die Rolle **Admin**. Nur Hochladen ohne neue Zertifikate kann auch **App-Manager**.
+3. Key ID und Issuer ID ablesen. Die `.p8` herunterladen und ihren Text in `ASC_KEY_P8` einfügen.
+4. Team-ID: [developer.apple.com/account](https://developer.apple.com/account) → **Membership details** → **Team ID**. Das ist `APPLE_TEAM_ID`.
+
+Kein weiteres Signatur-Secret. Es wird kein `.p12` und kein Provisioning Profile ins Repository gelegt. Die Signierung läuft über den API-Schlüssel und die Team-ID.
+
+## Was dieser Stand nicht tut
+
+Es wird hier nichts signiert und nichts zu Apple geschickt. Der Simulator-Check prüft, dass das Xcode-Projekt baut. Ob die App in TestFlight ankommt, sieht man erst nach dem manuellen Lauf, wenn die vier Secrets gesetzt sind.

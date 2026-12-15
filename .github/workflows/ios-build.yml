@@ -1,0 +1,66 @@
+name: iOS Simulator
+
+# Läuft bei Pull Requests, die die iOS-Hülle oder Capacitor-Dateien ändern,
+# und manuell über Actions → "iOS Simulator" → Run workflow.
+# Baut nur für den Simulator, ohne Signatur und ohne Upload.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Simulator
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Keine Live-Adresse in der Hülle
+        run: |
+          if grep -q '"server"' capacitor.config.json; then
+            echo "capacitor.config.json darf keinen server-Block haben."
+            exit 1
+          fi
+          grep -q 'de.schlagfertig.live' capacitor.config.json
+
+      - name: Abhängigkeiten
+        run: npm ci
+
+      - name: Web-Build
+        run: npm run build
+
+      - name: iOS-Projekt abgleichen
+        run: npx cap sync ios
+
+      - name: Kennung prüfen
+        run: grep -q 'PRODUCT_BUNDLE_IDENTIFIER = de.schlagfertig.live;' ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Simulator-Build
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
