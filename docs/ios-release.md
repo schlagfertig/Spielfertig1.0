@@ -2,7 +2,7 @@
 
 Die Hülle liegt unter `ios/`. Anzeigename auf dem Home-Bildschirm: **Schlagfertig‽ Live**. Kennung: `de.schlagfertig.live`. Version im Projekt: 1.0, Build 1. Abhängigkeiten kommen über CocoaPods, das ist die Vorgabe von Capacitor 7.6.
 
-Capacitor 7 legt das Deployment Target auf iOS 14.0. Der GitHub-Runner `macos-latest` hat nur Xcode 26, und das übersetzt kein Ziel unter iOS 15. Im Projekt und im Podfile steht deshalb **iOS 15.0**, sonst wird der Simulator-Check rot.
+Capacitor 7 legt das Deployment Target auf iOS 14.0. Der Check läuft auf `macos-26-intel` mit Xcode 26, und das übersetzt kein Ziel unter iOS 15. Im Projekt und im Podfile steht deshalb **iOS 15.0**, sonst wird der Simulator-Check rot. Der arm64-Runner `macos-latest` hat den ersten Lauf nicht angenommen.
 
 Der Eintrag in App Store Connect existiert schon: Name „Schlagfertig‽ Live“, Apple-ID 6847477716, SKU `schlagfertig-live`. Keinen zweiten Eintrag anlegen.
 

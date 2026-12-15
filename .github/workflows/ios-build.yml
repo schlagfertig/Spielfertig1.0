@@ -23,7 +23,10 @@ concurrency:
 jobs:
   simulator:
     name: Simulator
-    runs-on: macos-latest
+    # macos-latest ist arm64. Am 15.12.2026 bekam der Job keinen Runner
+    # ("not acquired by Runner of type hosted"). Intel ist der andere
+    # gehostete macOS-26-Runner und hat dasselbe Xcode 26.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
