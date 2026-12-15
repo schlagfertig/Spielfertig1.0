@@ -246,7 +246,7 @@ async function run() {
   assert(!appSrc.includes('removeItem("sf_cache")'), "a failed load does not delete the cache");
   assert(editorSrc.includes("cachedSetDrummers"), "stage mode can read cached set drummers");
   assert(swSrc.includes("spielfertig-v100"), "service worker cache is v100");
-  assert(!swSrc.includes("spielfertig-v99"), "service worker does not use the reserved v99 name");
+  assert(!swSrc.includes("spielfertig-v99"), "service worker does not reuse v99");
   assert(swSrc.includes("/index.html") && swSrc.includes("/assets/"), "service worker keeps the app shell and hashed assets");
 
   setOnLine(true);

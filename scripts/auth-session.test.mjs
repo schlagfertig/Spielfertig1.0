@@ -346,7 +346,7 @@ async function run() {
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
   assert(swSrc.includes("spielfertig-v100"), "service worker cache bumped to v100");
-  assert(!swSrc.includes("spielfertig-v99"), "does not reuse the reserved cache name");
+  assert(!swSrc.includes("spielfertig-v99"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v98"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v97"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v96"), "does not reuse the previous cache name");
