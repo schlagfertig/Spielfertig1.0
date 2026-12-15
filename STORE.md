@@ -2,7 +2,7 @@
 
 Die Website bleibt die Website. Zusätzlich gibt es eine Hülle für iPhone, iPad und Android. In der Hülle steckt die gebaute App aus dem Ordner `dist`, nicht die Seite im Netz.
 
-Anzeige auf dem Home-Bildschirm: **Schlagfertig Live**
+Anzeige auf dem Home-Bildschirm der iOS-App: **Schlagfertig‽ Live**
 
 Kennung bei Apple und Google: **`de.schlagfertig.live`**
 
@@ -16,17 +16,12 @@ Im Ordner der Live-App:
 
 ```bash
 npm install
-npm run build:cap
-npx cap add ios
-npx cap add android
-npx -y @capacitor/assets@3 generate --ios --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000' --splashBackgroundColor '#161a1d' --splashBackgroundColorDark '#161a1d'
+npm run build:ios
 ```
 
-Der letzte Befehl legt euer vorhandenes Icon (das S) auf den Home-Bildschirm. Ohne ihn zeigt das Handy das Standard-Icon der Hülle.
+`ios/` liegt im Repository. Nicht noch einmal `npx cap add ios` ausführen. `android/` entsteht im Ablauf **Play-Paket (.aab)**, nicht als eingecheckter Ordner.
 
-Auf dem Mac fragt der iOS-Befehl nach CocoaPods. Das ist das Werkzeug, mit dem Xcode die Hülle fertigmacht. Wenn dein Mac kein aktuelles Xcode kann, überspringst du das und nimmst den Cloud-Build unter Apple.
-
-Die Ordner `ios/` und `android/` entstehen dabei auf deinem Rechner. Sie sind groß. Im Alltag bleiben sie lokal, wie bei der Trommel-App. Nicht mit `git add .` einchecken, sonst wird die Änderung riesig. Bau-Reste (Pods, Gradle) stehen in der `.gitignore`. Schlüsseldateien (`*.keystore`, `*.p12`) auch nicht ins Repo.
+CocoaPods ist das Werkzeug, mit dem Xcode die iOS-Abhängigkeiten holt. Das ist die Vorgabe von Capacitor 7. Der Simulator-Check auf GitHub macht das selbst. Capacitor würde iOS 14 verlangen. Xcode 26 auf dem Runner kann das nicht bauen, deshalb ist das Ziel iOS 15.0. Bau-Reste (Pods, Gradle) stehen in der `.gitignore`. Schlüsseldateien (`*.keystore`, `*.p12`, `*.p8`) nicht ins Repo.
 
 Hochformat und Querformat sind in diesen Ordnern beide an, auf dem iPhone und auf dem iPad. Die Setlist auf dem iPad braucht das Querformat. In `ios/App/App/Info.plist` bleiben die Zeilen mit `Landscape` stehen. In `android/app/src/main/AndroidManifest.xml` bekommt die Activity keinen Zwang auf Hochformat (`screenOrientation`).
 
@@ -35,22 +30,23 @@ Hochformat und Querformat sind in diesen Ordnern beide an, auf dem iPhone und au
 Wenn die App sich geändert hat und eine neue Store-Version raus soll:
 
 ```bash
+npm run build:ios     # vite build und cap sync ios
 npm run cap:ios       # öffnet Xcode
 npm run cap:android   # öffnet Android Studio
 ```
 
-Das baut die App neu und kopiert sie in die Hülle.
+`build:ios` baut die App neu und kopiert sie in die iOS-Hülle. `cap:ios` und `cap:android` machen dasselbe über `build:cap` (relative Pfade) und öffnen danach die IDE.
 
 Oder in zwei Schritten: `npm run cap:sync`, danach Xcode oder Android Studio von Hand öffnen.
 
-`npm run build` ist der Bau für die Website. Für die Stores ist es `npm run build:cap` (steckt in den Befehlen oben).
+`npm run build` ist der Bau für die Website. `build:ios` benutzt denselben Bau und kopiert ihn in die iOS-Hülle. `npm run build:cap` setzt relative Pfade und steckt in `cap:ios` und `cap:android`.
 
 ## Apple (App Store)
 
 - Apple-Developer-Konto, 99 € im Jahr.
-- Kennung anlegen: `de.schlagfertig.live`. Anzeigename: Schlagfertig Live.
+- Kennung: `de.schlagfertig.live`. Anzeigename: Schlagfertig‽ Live. Der Eintrag in App Store Connect existiert bereits.
 - Auf einem Mac mit aktuellem Xcode: Archiv bauen, nach TestFlight, dann zur Prüfung.
-- Wenn der Mac kein aktuelles Xcode kann: Cloud-Build. GitHub Actions (macOS-Rechner) oder Codemagic. Ablauf dort: `npm install`, `npm run build:cap`, `npx cap add ios`, `npx cap sync ios`, Icon-Befehl von oben, signieren, zu TestFlight schicken. Zertifikat und Schlüssel sind Geheimnisse des Build-Dienstes, nicht Dateien in diesem Repo.
+- Ohne Mac: GitHub Actions. **iOS Simulator** prüft den Bau ohne Signatur. **iOS TestFlight** läuft nur von Hand und lädt hoch, sobald die vier Secrets aus `docs/ios-release.md` eingetragen sind. Kein `npx cap add ios` mehr, der Ordner ist schon da.
 - Weiter mit dem App Store Lotse.
 
 Apple mag keine App, die nur eine Website anzeigt. Diese Hülle enthält die App selbst, ein eigenes Icon und eine dunkle Statusleiste.
