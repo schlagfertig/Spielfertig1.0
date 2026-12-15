@@ -11,7 +11,11 @@ import { SetlistOverview, joinSetlist } from "./overview";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
 
-function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, bandName, bandId, canEdit, canManage, show, theme, toggleTheme, startInGig, onWideEditor, gig }) {
+function rowsForPlaylist(rows, playlistId) {
+  return (Array.isArray(rows) ? rows : []).filter(r => r && r.set_name && String(r.playlist_id) === String(playlistId));
+}
+
+function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, onBack, onRefresh, bandName, bandId, canEdit, canManage, show, theme, toggleTheme, startInGig, onWideEditor, gig }) {
   const [overviewOpen, setOverviewOpen] = useState(false);
   const leaveEditor = useCallback(() => {
     if (overviewOpen) setOverviewOpen(false);
@@ -38,17 +42,17 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
   const [importClear, setImportClear] = useState(true);
   const dragRef = useRef(null);
   const [picked, setPicked] = useState([]);
-  const [setDrummers, setSetDrummers] = useState([]);
+  const [setDrummers, setSetDrummers] = useState(() => rowsForPlaylist(cachedSetDrummers, playlist.id));
 
   const loadSetDrummers = async () => {
+    const seeded = rowsForPlaylist(cachedSetDrummers, playlist.id);
+    if (seeded.length) setSetDrummers(seeded);
     try {
       const rows = await sb.query("playlist_set_drummers", { select: "*", filter: "playlist_id=eq." + playlist.id });
-      setSetDrummers(Array.isArray(rows) ? rows.filter(r => r && r.set_name) : []);
-    } catch (_) {
-      setSetDrummers([]);
-    }
+      if (Array.isArray(rows)) setSetDrummers(rows.filter(r => r && r.set_name));
+    } catch (_) {}
   };
-  useEffect(() => { loadSetDrummers(); }, [playlist.id]);
+  useEffect(() => { loadSetDrummers(); }, [playlist.id, cachedSetDrummers]);
 
   const mySongs  = playlistSongs.filter(ps=>ps.playlist_id===playlist.id);
   const bandSongs= allSongs.filter(s=>s.band_id===bandId);
@@ -91,69 +95,82 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     if (!song || saving) return;
     setPicked(list => list.some(s => s.id === song.id) ? list.filter(s => s.id !== song.id) : [...list, song]);
   };
+  const guardSave = async (work) => {
+    setSaving(true);
+    try {
+      await work();
+    } catch (e) {
+      if (!(e && e.offline) && show) show((e && e.message) || "hat nicht geklappt", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
   const addManyToSet = async (songs, setName) => {
     const batch = (songs || []).filter(s => s && !usedIds.has(s.id));
     if (!batch.length || saving) return;
-    setSaving(true);
-    let pos = mySongs.filter(ps=>ps.set_name===setName&&ps.playlist_id===playlist.id).length;
-    const seen = new Set();
-    for (const song of batch) {
-      if (seen.has(song.id)) continue;
-      seen.add(song.id);
-      pos += 1;
-      await sb.insert("playlist_songs", { playlist_id:playlist.id, song_id:song.id, set_name:setName, position:pos });
-    }
-    setPicked([]);
-    await onRefresh();
-    setSaving(false);
-    if (show) show(seen.size + " Songs in " + setName);
+    await guardSave(async () => {
+      let pos = mySongs.filter(ps=>ps.set_name===setName&&ps.playlist_id===playlist.id).length;
+      const seen = new Set();
+      for (const song of batch) {
+        if (seen.has(song.id)) continue;
+        seen.add(song.id);
+        pos += 1;
+        await sb.insert("playlist_songs", { playlist_id:playlist.id, song_id:song.id, set_name:setName, position:pos });
+      }
+      setPicked([]);
+      await onRefresh();
+      if (show) show(seen.size + " Songs in " + setName);
+    });
   };
   const addToSet = async (song, setName, toPos) => {
     if (!song || saving) return;
-    setSaving(true);
-    const items = mySongs.filter(ps=>ps.set_name===setName&&ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
-    const pos = Math.max(1, Math.min(toPos || items.length+1, items.length+1));
-    await sb.insert("playlist_songs", { playlist_id:playlist.id, song_id:song.id, set_name:setName, position:pos });
-    for (let i=0;i<items.length;i++) {
-      const newPos = i+1 >= pos ? i+2 : i+1;
-      if (items[i].position !== newPos) await sb.update("playlist_songs",{position:newPos},"id=eq."+items[i].id);
-    }
-    await onRefresh(); setSaving(false);
+    await guardSave(async () => {
+      const items = mySongs.filter(ps=>ps.set_name===setName&&ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
+      const pos = Math.max(1, Math.min(toPos || items.length+1, items.length+1));
+      await sb.insert("playlist_songs", { playlist_id:playlist.id, song_id:song.id, set_name:setName, position:pos });
+      for (let i=0;i<items.length;i++) {
+        const newPos = i+1 >= pos ? i+2 : i+1;
+        if (items[i].position !== newPos) await sb.update("playlist_songs",{position:newPos},"id=eq."+items[i].id);
+      }
+      await onRefresh();
+    });
   };
   const removeFromSet = async (song) => {
-    setSaving(true);
-    const psId = song.ps_id;
-    await sb.delete("playlist_songs", "id=eq."+psId);
-    const remaining = mySongs.filter(x=>x.set_name===song.set_name&&x.playlist_id===playlist.id&&x.id!==psId).sort((a,b)=>a.position-b.position);
-    for (let i=0;i<remaining.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+remaining[i].id);
-    await onRefresh(); setSaving(false);
+    await guardSave(async () => {
+      const psId = song.ps_id;
+      await sb.delete("playlist_songs", "id=eq."+psId);
+      const remaining = mySongs.filter(x=>x.set_name===song.set_name&&x.playlist_id===playlist.id&&x.id!==psId).sort((a,b)=>a.position-b.position);
+      for (let i=0;i<remaining.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+remaining[i].id);
+      await onRefresh();
+    });
   };
   const moveSong = async (song, toSet, toPos) => {
     if (!song || saving) return;
     const psId = song.ps_id;
     const fromSet = song.set_name;
     if (fromSet === toSet && song.position === toPos) return;
-    setSaving(true);
-    const itemsOf = (set) => mySongs.filter(ps=>ps.set_name===set && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
-    if (fromSet === toSet) {
-      const items = itemsOf(fromSet);
-      const others = items.filter(ps=>ps.id!==psId);
-      const clamped = Math.max(1, Math.min(toPos, items.length));
-      const self = items.find(ps=>ps.id===psId);
-      others.splice(clamped-1, 0, self);
-      for (let i=0;i<others.length;i++) {
-        if (others[i].position !== i+1) await sb.update("playlist_songs",{position:i+1},"id=eq."+others[i].id);
+    await guardSave(async () => {
+      const itemsOf = (set) => mySongs.filter(ps=>ps.set_name===set && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
+      if (fromSet === toSet) {
+        const items = itemsOf(fromSet);
+        const others = items.filter(ps=>ps.id!==psId);
+        const clamped = Math.max(1, Math.min(toPos, items.length));
+        const self = items.find(ps=>ps.id===psId);
+        others.splice(clamped-1, 0, self);
+        for (let i=0;i<others.length;i++) {
+          if (others[i].position !== i+1) await sb.update("playlist_songs",{position:i+1},"id=eq."+others[i].id);
+        }
+      } else {
+        const oldOthers = itemsOf(fromSet).filter(ps=>ps.id!==psId);
+        for (let i=0;i<oldOthers.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+oldOthers[i].id);
+        const targetItems = itemsOf(toSet);
+        const clamped = Math.max(1, Math.min(toPos, targetItems.length+1));
+        const ids = targetItems.map(x=>x.id);
+        ids.splice(clamped-1, 0, psId);
+        for (let i=0;i<ids.length;i++) await sb.update("playlist_songs",{set_name:toSet,position:i+1},"id=eq."+ids[i]);
       }
-    } else {
-      const oldOthers = itemsOf(fromSet).filter(ps=>ps.id!==psId);
-      for (let i=0;i<oldOthers.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+oldOthers[i].id);
-      const targetItems = itemsOf(toSet);
-      const clamped = Math.max(1, Math.min(toPos, targetItems.length+1));
-      const ids = targetItems.map(x=>x.id);
-      ids.splice(clamped-1, 0, psId);
-      for (let i=0;i<ids.length;i++) await sb.update("playlist_songs",{set_name:toSet,position:i+1},"id=eq."+ids[i]);
-    }
-    await onRefresh(); setSaving(false);
+      await onRefresh();
+    });
   };
   const drummerChoices = [...new Set(bandSongs.map(s => String(s.drummer || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
   const saveSetDrummer = async (setName, raw) => {
@@ -161,11 +178,13 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
     const name = String(raw || "").trim();
     const filter = "playlist_id=eq." + playlist.id + "&set_name=eq." + encodeURIComponent(setName);
     const existing = setDrummers.find(r => r.set_name === setName);
+    const previous = setDrummers.slice();
     setSetDrummers(list => {
       const rest = list.filter(r => r.set_name !== setName);
       return name || existing ? [...rest, { playlist_id: playlist.id, set_name: setName, drummer: name }] : rest;
     });
     setSaving(true);
+    let wrote = false;
     try {
       let result = null;
       if (existing) {
@@ -176,28 +195,35 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
       } else if (name) {
         result = await sb.insert("playlist_set_drummers", { playlist_id: playlist.id, set_name: setName, drummer: name });
       }
-      const wrote = result == null || Array.isArray(result) || (result.playlist_id != null && !result.code);
-      if (!wrote && show) show("Drummer konnte nicht gespeichert werden.", "error");
-    } catch (_) {
-      if (show) show("Drummer konnte nicht gespeichert werden.", "error");
+      wrote = result == null || Array.isArray(result) || (result.playlist_id != null && !result.code);
+      if (!wrote) {
+        setSetDrummers(previous);
+        if (show) show("Drummer konnte nicht gespeichert werden.", "error");
+      }
+    } catch (e) {
+      setSetDrummers(previous);
+      if (show && !(e && e.offline)) show("Drummer konnte nicht gespeichert werden.", "error");
     }
-    await loadSetDrummers();
+    if (wrote) await loadSetDrummers();
     setSaving(false);
   };
   const runImport = async () => {
     if (!importHits.length || saving) return;
-    setSaving(true);
-    if (importClear) { for (const ps of mySongs) await sb.delete("playlist_songs", "id=eq."+ps.id); }
-    const counts = {};
-    SETS.forEach(s => { counts[s] = importClear ? 0 : mySongs.filter(ps=>ps.set_name===s).length; });
-    const already = new Set(importClear ? [] : mySongs.map(ps=>ps.song_id));
-    for (const row of importHits) {
-      if (already.has(row.song.id)) continue;
-      counts[row.set] = (counts[row.set] || 0) + 1;
-      await sb.insert("playlist_songs", { playlist_id: playlist.id, song_id: row.song.id, set_name: row.set, position: counts[row.set] });
-      already.add(row.song.id);
-    }
-    await onRefresh(); setSaving(false); setImportOpen(false); show(importHits.length + " Songs importiert");
+    await guardSave(async () => {
+      if (importClear) { for (const ps of mySongs) await sb.delete("playlist_songs", "id=eq."+ps.id); }
+      const counts = {};
+      SETS.forEach(s => { counts[s] = importClear ? 0 : mySongs.filter(ps=>ps.set_name===s).length; });
+      const already = new Set(importClear ? [] : mySongs.map(ps=>ps.song_id));
+      for (const row of importHits) {
+        if (already.has(row.song.id)) continue;
+        counts[row.set] = (counts[row.set] || 0) + 1;
+        await sb.insert("playlist_songs", { playlist_id: playlist.id, song_id: row.song.id, set_name: row.set, position: counts[row.set] });
+        already.add(row.song.id);
+      }
+      await onRefresh();
+      setImportOpen(false);
+      show(importHits.length + " Songs importiert");
+    });
   };
 
   const dragged = dragRef.current;
@@ -261,7 +287,12 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, onBack, onRefresh, 
 
   const sharePl = async (e) => {
     if (e) { e.stopPropagation(); e.preventDefault(); }
-    if (canManage) await sb.update("playlists", { is_shared: true }, "id=eq." + playlist.id);
+    try {
+      if (canManage) await sb.update("playlists", { is_shared: true }, "id=eq." + playlist.id);
+    } catch (e) {
+      if (!(e && e.offline) && show) show((e && e.message) || "hat nicht geklappt", "error");
+      return;
+    }
     const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
     const ids = new Set(ps.map(p => p.song_id));
     const songs = allSongs.filter(s => ids.has(s.id));

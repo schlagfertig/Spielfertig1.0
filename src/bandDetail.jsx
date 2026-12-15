@@ -1,12 +1,12 @@
 import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import { C, getBandLogo, bandLogoImgStyle } from "./core";
-import { Btn, SealLine, useIsNarrow, useSwipeBack, HeadToggle } from "./ui";
+import { Btn, SealLine, useIsNarrow, useOffline, useSwipeBack, HeadToggle } from "./ui";
 import { SongDatabase } from "./songs";
 import { SetlistManager } from "./setlist";
 import { MemberManager } from "./members";
 import { capsFor } from "./roles";
 
-function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab }) {
+function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab }) {
   const [tab, setTab] = useState(startGig ? "setlist" : (initialTab === "members" ? "members" : "songs"));
   useSwipeBack(onBack);
   const narrow = useIsNarrow();
@@ -15,6 +15,7 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, mem
   const onWideEditor = useCallback((on) => setWideEditor(!!on), []);
   const headRef = useRef(null);
   const showBrand = !narrow || headOpen;
+  const offline = useOffline();
   const caps = capsFor(band, user, members);
   const canEdit = caps.editSongs;
   const canManage = caps.manage;
@@ -32,8 +33,8 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, mem
     return () => ro.disconnect();
   }, [narrow, headOpen, showBrand, wideEditor, tab]);
   return (
-    <div style={{ minHeight:"100vh", background:C.bg, overflowX: wideEditor ? "visible" : "hidden" }}>
-      <header ref={headRef} style={{ borderBottom:"1px solid #111", background:"rgba(0,0,0,.97)", backdropFilter:"blur(12px)", position:"sticky", top:0, zIndex:50 }}>
+    <div style={{ minHeight:"100vh", background:C.bg, overflowX: wideEditor ? "visible" : "hidden", paddingTop: offline ? 34 : 0 }}>
+      <header ref={headRef} style={{ borderBottom:"1px solid #111", background:"rgba(0,0,0,.97)", backdropFilter:"blur(12px)", position:"sticky", top: offline ? 34 : 0, zIndex:50 }}>
         <div style={{ maxWidth:shellMax, margin:"0 auto", padding: narrow ? "8px 12px 0 12px" : "8px 16px 0", display:"flex", alignItems:"center", gap:8 }}>
           <Btn variant="outline" size="md" onClick={onBack} style={{fontSize: narrow?18:20, padding: narrow?"6px 10px":"6px 18px", flexShrink:0}}>{narrow ? "←" : "← Zurück"}</Btn>
           {narrow && !showBrand && (
@@ -65,7 +66,7 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, allBands, mem
       </header>
       <main style={{ maxWidth:shellMax, margin:"0 auto", padding: narrow ? "14px 12px 28px" : "20px 16px", minWidth:0, overflowX: wideEditor ? "visible" : "hidden" }}>
         {tab==="songs"   &&<SongDatabase band={band} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={allBands} canEdit={canEdit} canDelete={caps.deleteSongs} onRefresh={onRefresh} show={show}/>}
-        {tab==="setlist" &&<SetlistManager band={band} allSongs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} canEdit={canEdit} canManage={canManage} onRefresh={onRefresh} show={show} theme={theme} toggleTheme={toggleTheme} startGig={startGig} onGigConsumed={onGigConsumed} onWideEditor={onWideEditor}/>}
+        {tab==="setlist" &&<SetlistManager band={band} allSongs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} setDrummers={setDrummers} canEdit={canEdit} canManage={canManage} onRefresh={onRefresh} show={show} theme={theme} toggleTheme={toggleTheme} startGig={startGig} onGigConsumed={onGigConsumed} onWideEditor={onWideEditor}/>}
         {tab==="members" &&<MemberManager band={band} user={user} members={members} bands={allBands} canManage={canManage} canLeave={caps.leave} show={show} onRefresh={onRefresh}/>}
       </main>
     </div>

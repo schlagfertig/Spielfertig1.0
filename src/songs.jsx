@@ -40,40 +40,67 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const handleAdd = async () => {
     if (!form.title||!form.artist||!form.bpm) return;
     setSaving(true);
-    const chart = { ...(form.chart || emptyChart()), meter: form.meter || (form.chart && form.chart.meter) || "" };
-    const row = await sb.insert("songs", { band_id:band.id, title:form.title, artist:form.artist, bpm:parseInt(form.bpm, 10) || 0, drummer:form.drummer, specialties:packSpecialties(form.specialties, chart, parseDuration(form.duration)) });
-    if (!row || row.id == null || row.message || row.code) { show("song konnte nicht gespeichert werden.", "error"); setSaving(false); return; }
-    setForm({ title:"", artist:"", bpm:"", duration:"", meter:"4/4", drummer:band.drummers[0]||"Tom", specialties:"", chart: emptyChart() });
-    await onRefresh(); show("Song hinzugefügt!"); setSaving(false); setAddOpen(false); setAddShareOpen(false);
+    try {
+      const chart = { ...(form.chart || emptyChart()), meter: form.meter || (form.chart && form.chart.meter) || "" };
+      const row = await sb.insert("songs", { band_id:band.id, title:form.title, artist:form.artist, bpm:parseInt(form.bpm, 10) || 0, drummer:form.drummer, specialties:packSpecialties(form.specialties, chart, parseDuration(form.duration)) });
+      if (!row || row.id == null || row.message || row.code) {
+        if (!(row && row.offline)) show("song konnte nicht gespeichert werden.", "error");
+        setSaving(false);
+        return;
+      }
+      setForm({ title:"", artist:"", bpm:"", duration:"", meter:"4/4", drummer:band.drummers[0]||"Tom", specialties:"", chart: emptyChart() });
+      await onRefresh(); show("Song hinzugefügt!"); setSaving(false); setAddOpen(false); setAddShareOpen(false);
+    } catch (e) {
+      if (!(e && e.offline)) show("song konnte nicht gespeichert werden.", "error");
+      setSaving(false);
+    }
   };
   const handleDelete = async (song) => {
-    await sb.delete("songs", "id=eq."+song.id);
-    await onRefresh(); show("Song gelöscht."); setConfirm(null);
+    try {
+      await sb.delete("songs", "id=eq."+song.id);
+      await onRefresh(); show("Song gelöscht."); setConfirm(null);
+    } catch (e) {
+      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+    }
   };
   const handleUpdate = async () => {
-    const chart = { ...(editSong.chart || emptyChart()), meter: editSong.meter || (editSong.chart && editSong.chart.meter) || "" };
-    await sb.update("songs", { title:editSong.title, artist:editSong.artist, bpm:parseInt(editSong.bpm, 10) || 0, drummer:editSong.drummer, specialties:packSpecialties(editSong.specialties, chart, parseDuration(editSong.duration)), lyrics:editSong.lyrics||null }, "id=eq."+editSong.id);
-    await onRefresh(); show("Song gespeichert!"); closeEdit();
+    try {
+      const chart = { ...(editSong.chart || emptyChart()), meter: editSong.meter || (editSong.chart && editSong.chart.meter) || "" };
+      await sb.update("songs", { title:editSong.title, artist:editSong.artist, bpm:parseInt(editSong.bpm, 10) || 0, drummer:editSong.drummer, specialties:packSpecialties(editSong.specialties, chart, parseDuration(editSong.duration)), lyrics:editSong.lyrics||null }, "id=eq."+editSong.id);
+      await onRefresh(); show("Song gespeichert!"); closeEdit();
+    } catch (e) {
+      if (!(e && e.offline)) show("song konnte nicht gespeichert werden.", "error");
+    }
   };
   const handleBulkDelete = async () => {
     setBulkSaving(true);
-    for (const id of selected) { await sb.delete("songs", "id=eq." + id); }
-    await onRefresh();
-    show(selected.length + " Songs gelöscht.");
-    setSelected([]); setSelectMode(false); setBulkConfirm(false); setBulkSaving(false);
+    try {
+      for (const id of selected) { await sb.delete("songs", "id=eq." + id); }
+      await onRefresh();
+      show(selected.length + " Songs gelöscht.");
+      setSelected([]); setSelectMode(false); setBulkConfirm(false);
+    } catch (e) {
+      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+    }
+    setBulkSaving(false);
   };
   const handleBulkCopy = async () => {
     if (!copyTarget) return;
     setBulkSaving(true);
-    const targetId = parseInt(copyTarget);
-    const toCopy = bandSongs.filter(s=>selected.includes(s.id));
-    for (const s of toCopy) {
-      const chart = { ...songChart(s), meter: songMeter(s) || (songChart(s).meter || "") };
-      await sb.insert("songs", { band_id: targetId, title: s.title, artist: s.artist, bpm: s.bpm, drummer: s.drummer, lyrics: s.lyrics || null, specialties: packSpecialties(songNotes(s), chart, songDuration(s)) });
+    try {
+      const targetId = parseInt(copyTarget);
+      const toCopy = bandSongs.filter(s=>selected.includes(s.id));
+      for (const s of toCopy) {
+        const chart = { ...songChart(s), meter: songMeter(s) || (songChart(s).meter || "") };
+        await sb.insert("songs", { band_id: targetId, title: s.title, artist: s.artist, bpm: s.bpm, drummer: s.drummer, lyrics: s.lyrics || null, specialties: packSpecialties(songNotes(s), chart, songDuration(s)) });
+      }
+      await onRefresh();
+      show(toCopy.length + " Songs kopiert.");
+      setSelected([]); setSelectMode(false); setShowCopy(false); setCopyTarget("");
+    } catch (e) {
+      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
     }
-    await onRefresh();
-    show(toCopy.length + " Songs kopiert.");
-    setSelected([]); setSelectMode(false); setShowCopy(false); setCopyTarget(""); setBulkSaving(false);
+    setBulkSaving(false);
   };
 
   return (
@@ -195,12 +222,17 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
                   <Btn variant="ghost" size="sm" onClick={()=>setAddTarget(null)}>Abbrechen</Btn>
                   {atPl&&<Btn size="sm" disabled={atSaving} onClick={async()=>{
                     setAtSaving(true);
-                    const plId=parseInt(atPl);
-                    const already=(playlistSongs||[]).some(ps=>ps.playlist_id===plId&&ps.song_id===song.id);
-                    if(already){ show("Song ist bereits in dieser Playlist!","error"); setAtSaving(false); return; }
-                    const pos=(playlistSongs||[]).filter(ps=>ps.playlist_id===plId&&ps.set_name===atSet).length+1;
-                    await sb.insert("playlist_songs",{playlist_id:plId,song_id:song.id,set_name:atSet,position:pos});
-                    await onRefresh(); show("Song hinzugefügt ✓"); setAddTarget(null); setAtSaving(false);
+                    try {
+                      const plId=parseInt(atPl);
+                      const already=(playlistSongs||[]).some(ps=>ps.playlist_id===plId&&ps.song_id===song.id);
+                      if(already){ show("Song ist bereits in dieser Playlist!","error"); setAtSaving(false); return; }
+                      const pos=(playlistSongs||[]).filter(ps=>ps.playlist_id===plId&&ps.set_name===atSet).length+1;
+                      await sb.insert("playlist_songs",{playlist_id:plId,song_id:song.id,set_name:atSet,position:pos});
+                      await onRefresh(); show("Song hinzugefügt ✓"); setAddTarget(null);
+                    } catch (e) {
+                      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+                    }
+                    setAtSaving(false);
                   }}>Hinzufügen ✓</Btn>}
                 </div>
               </div>

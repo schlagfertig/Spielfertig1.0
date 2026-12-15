@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { C, SETS, sb, fmtDuration, setDrummerName } from "./core";
-import { useIsNarrow, useSwipeBack, HeadToggle, Btn, Field, Modal } from "./ui";
+import { useIsNarrow, useOffline, useSwipeBack, HeadToggle, Btn, Field, Modal } from "./ui";
 import { GigDock } from "./gigDock";
 import { GigNowCard } from "./gigNow";
 import { SongFold, FoldBtn } from "./songPanels";
@@ -240,6 +240,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const listRef = useRef(null);
   const nowRef = useRef(null);
   useWakeLock(true);
+  const offline = useOffline();
 
   useEffect(() => {
     try { sessionStorage.setItem(skipStorageKey(playlist.id), JSON.stringify(skipped)); } catch (_) {}
@@ -348,7 +349,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   let encoreStarted = false;
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: C.bg, zIndex: 200, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div style={{ position: "fixed", inset: 0, background: C.bg, zIndex: 200, display: "flex", flexDirection: "column", overflow: "hidden", paddingTop: offline ? 34 : 0, boxSizing: "border-box" }}>
       <div style={{ background: C.bgCard, flexShrink: 0 }}>
         <div style={{ padding: narrow ? "8px 12px" : "10px 16px", display: "flex", alignItems: "center", gap: 8 }}>
           <button onClick={onClose} title="Gig-Mode schließen" style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: 8, color: C.teal, cursor: "pointer", fontSize: 26, lineHeight: 1, padding: "6px 14px", flexShrink: 0 }}>✕</button>
@@ -543,20 +544,39 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           nextSong={nextSong}
           onTapBpm={canEdit ? async (bpm) => {
             if (!current) return;
-            setBpmOverride(o => ({ ...o, [current.id]: bpm }));
-            try { await sb.update("songs", { bpm }, "id=eq." + current.id); if (onRefresh) onRefresh(); } catch (_) {}
+            const id = current.id;
+            const prev = bpmOverride[id];
+            setBpmOverride(o => ({ ...o, [id]: bpm }));
+            try { await sb.update("songs", { bpm }, "id=eq." + id); if (onRefresh) onRefresh(); }
+            catch (_) {
+              setBpmOverride(o => {
+                const next = { ...o };
+                if (prev == null) delete next[id];
+                else next[id] = prev;
+                return next;
+              });
+            }
           } : undefined}
           onCycleMeter={canEdit ? async () => {
             if (!current) return;
+            const id = current.id;
             const meters = ["4/4", "3/4", "6/8", "2/4", "5/4"];
-            const now = meterOverride[current.id] || songMeter(current) || "4/4";
-            const next = meters[(meters.indexOf(now) + 1) % meters.length];
-            setMeterOverride(o => ({ ...o, [current.id]: next }));
+            const now = meterOverride[id] || songMeter(current) || "4/4";
+            const nextMeter = meters[(meters.indexOf(now) + 1) % meters.length];
+            const prev = meterOverride[id];
+            setMeterOverride(o => ({ ...o, [id]: nextMeter }));
             try {
-              const chart = { ...songChart(current), meter: next };
-              await sb.update("songs", { specialties: packSpecialties(songNotes(current), chart, songDuration(current)) }, "id=eq." + current.id);
+              const chart = { ...songChart(current), meter: nextMeter };
+              await sb.update("songs", { specialties: packSpecialties(songNotes(current), chart, songDuration(current)) }, "id=eq." + id);
               if (onRefresh) onRefresh();
-            } catch (_) {}
+            } catch (_) {
+              setMeterOverride(o => {
+                const next = { ...o };
+                if (prev == null) delete next[id];
+                else next[id] = prev;
+                return next;
+              });
+            }
           } : undefined}
           bpmNow={bpmNow}
           bpmNext={bpmNext}

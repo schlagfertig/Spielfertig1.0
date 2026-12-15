@@ -136,6 +136,63 @@ function isExpiredJwt(res, json) {
   return parts.filter(Boolean).join(" ").toLowerCase().includes("jwt expired");
 }
 
+const OFFLINE_SAVE_HINT = "Keine Verbindung \u2013 \u00c4nderung nicht gespeichert";
+
+function isOffline() {
+  const nav = typeof globalThis !== "undefined" ? globalThis.navigator : null;
+  return !!(nav && nav.onLine === false);
+}
+
+function isTransientNetworkError(err) {
+  if (!err) return false;
+  if (err.offline) return true;
+  const name = err.name || "";
+  return name === "TypeError" || name === "AbortError" || name === "TimeoutError" || name === "NetworkError";
+}
+
+function isNetworkFailure(err) {
+  if (err && err.message === AUTH_EXPIRED_HINT) return false;
+  if (isTransientNetworkError(err)) return true;
+  if (!err && isOffline()) return true;
+  return false;
+}
+
+function authErrorText(json) {
+  if (!json || typeof json !== "object") return "";
+  return [json.error, json.error_code, json.code, json.error_description, json.msg, json.message, json.hint]
+    .filter(v => typeof v === "string" && v)
+    .join(" ")
+    .toLowerCase();
+}
+
+// Only an explicit Supabase auth rejection may end the session.
+function isAuthRejection(res, json) {
+  if (!res || (res.status !== 400 && res.status !== 401)) return false;
+  const text = authErrorText(json);
+  return text.includes("invalid_grant") || text.includes("refresh_token_not_found");
+}
+
+function offlineTypeError(message) {
+  const err = new TypeError(message || "offline");
+  err.offline = true;
+  return err;
+}
+
+function throwSaveError(err) {
+  if (err && err.message === AUTH_EXPIRED_HINT) throw err;
+  if (isOffline() || isNetworkFailure(err)) {
+    const wrapped = new Error(OFFLINE_SAVE_HINT);
+    wrapped.offline = true;
+    wrapped.name = "NetworkError";
+    const fn = sb._onOfflineSave;
+    if (typeof fn === "function") {
+      try { fn(OFFLINE_SAVE_HINT); } catch (_) {}
+    }
+    throw wrapped;
+  }
+  throw err;
+}
+
 function queryListError(rows) {
   if (!Array.isArray(rows)) return "laden fehlgeschlagen";
   for (let i = 0; i < rows.length; i++) {
@@ -241,19 +298,33 @@ async function performRefresh() {
     dropSession();
     throw new Error(AUTH_EXPIRED_HINT);
   }
-  const res = await fetchWithTimeout(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  }, 20000, false);
-  const json = await parseJsonSafe(res);
+  if (isOffline()) throw offlineTypeError("offline");
+  let res;
+  let json;
+  try {
+    res = await fetchWithTimeout(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    }, 20000, false);
+    json = await parseJsonSafe(res);
+  } catch (err) {
+    if (isTransientNetworkError(err)) {
+      err.offline = true;
+      throw err;
+    }
+    throw err;
+  }
   const next = sessionFromAuthResponse(json);
-  if (!res.ok || !next) {
+  if (res.ok && next) {
+    persistAuth(next);
+    return next.access_token;
+  }
+  if (isAuthRejection(res, json)) {
     dropSession();
     throw new Error(AUTH_EXPIRED_HINT);
   }
-  persistAuth(next);
-  return next.access_token;
+  throw offlineTypeError("network");
 }
 
 function refreshAccessToken() {
@@ -272,29 +343,67 @@ async function ensureFreshToken() {
     dropSession();
     throw new Error(AUTH_EXPIRED_HINT);
   }
-  await refreshAccessToken();
+  if (isOffline()) return;
+  try {
+    await refreshAccessToken();
+  } catch (err) {
+    if (isNetworkFailure(err)) return;
+    throw err;
+  }
 }
 
 async function refreshWhenVisible() {
   if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
   if (sb._local || !sb._token) return;
+  if (isOffline()) return;
   const session = readSession();
   if (!session || !session.refresh_token) {
     if (tokenExpiresSoon(sb._token, session, REFRESH_SKEW_MS)) dropSession();
     return;
   }
-  await refreshAccessToken();
+  try {
+    await refreshAccessToken();
+  } catch (err) {
+    if (isNetworkFailure(err)) return;
+    throw err;
+  }
 }
 
 async function withAuthRetry(run) {
   await ensureFreshToken();
   if (!sb._local && !sb._token) throw new Error(AUTH_EXPIRED_HINT);
-  let res = await run();
+  if (isOffline()) throw offlineTypeError("offline");
+  let res;
+  try {
+    res = await run();
+  } catch (err) {
+    if (isTransientNetworkError(err)) {
+      err.offline = true;
+      throw err;
+    }
+    throw err;
+  }
   let json = await parseJsonSafe(res);
   if (isExpiredJwt(res, json)) {
-    await refreshAccessToken();
+    try {
+      await refreshAccessToken();
+    } catch (err) {
+      if (isNetworkFailure(err)) {
+        err.offline = true;
+        throw err;
+      }
+      throw err;
+    }
     if (!sb._token) throw new Error(AUTH_EXPIRED_HINT);
-    res = await run();
+    try {
+      res = await run();
+    } catch (err) {
+      if (isTransientNetworkError(err)) {
+        err.offline = true;
+        throw err;
+      }
+      throw err;
+    }
     json = await parseJsonSafe(res);
   }
   return { res: res, json: json };
@@ -521,12 +630,16 @@ const sb = {
       saveLocal(db);
       return row;
     }
-    const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table, {
-      method: "POST",
-      headers: { ...sb.headers(), Prefer: "return=representation" },
-      body: JSON.stringify(data),
-    }, 20000));
-    return Array.isArray(out.json) ? out.json[0] : out.json;
+    try {
+      const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table, {
+        method: "POST",
+        headers: { ...sb.headers(), Prefer: "return=representation" },
+        body: JSON.stringify(data),
+      }, 20000));
+      return Array.isArray(out.json) ? out.json[0] : out.json;
+    } catch (err) {
+      throwSaveError(err);
+    }
   },
   async update(table, data, filter) {
     if (sb._local) {
@@ -542,12 +655,16 @@ const sb = {
       saveLocal(db);
       return updated;
     }
-    const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
-      method: "PATCH",
-      headers: { ...sb.headers(), Prefer: "return=representation" },
-      body: JSON.stringify(data),
-    }, 20000));
-    return out.json;
+    try {
+      const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
+        method: "PATCH",
+        headers: { ...sb.headers(), Prefer: "return=representation" },
+        body: JSON.stringify(data),
+      }, 20000));
+      return out.json;
+    } catch (err) {
+      throwSaveError(err);
+    }
   },
   importBackup(payload) {
     if (!sb._local) throw new Error("Import nur im lokalen Modus.");
@@ -580,20 +697,29 @@ const sb = {
       saveLocal(db);
       return;
     }
-    await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
-      method: "DELETE",
-      headers: sb.headers(),
-    }, 20000));
+    try {
+      await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
+        method: "DELETE",
+        headers: sb.headers(),
+      }, 20000));
+    } catch (err) {
+      throwSaveError(err);
+    }
   },
   async deleteStrict(table, filter) {
     if (sb._local) {
       await sb.delete(table, filter);
       return;
     }
-    const out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
-      method: "DELETE",
-      headers: sb.headers(),
-    }, 20000));
+    let out;
+    try {
+      out = await withAuthRetry(() => fetchWithTimeout(SUPABASE_URL + "/rest/v1/" + table + "?" + filter, {
+        method: "DELETE",
+        headers: sb.headers(),
+      }, 20000));
+    } catch (err) {
+      throwSaveError(err);
+    }
     if (!out.res.ok) {
       const json = out.json || {};
       throw new Error(json.message || json.msg || json.error_description || "löschen fehlgeschlagen");
@@ -794,7 +920,8 @@ export {
   encodeShare, decodeShare, decodeShareFromLocation,
   glass, glassStyle, pageWash,
   LOGO_HARDYS_DATA, fetchWithTimeout, sb, THEMES, C, applyTheme, SETS, setDrummerName, DRUMMER_COLORS,
-  AUTH_EXPIRED_HINT, acceptLists, tokenExpiresSoon, jwtExpMs, isExpiredJwt,
+  AUTH_EXPIRED_HINT, OFFLINE_SAVE_HINT, acceptLists, tokenExpiresSoon, jwtExpMs, isExpiredJwt,
+  isNetworkFailure, isAuthRejection,
   EXTRA_DRUMMER_PALETTE, dStyle,
   parseDuration, fmtDuration, sumDuration,
   orderBands, readBandOrder

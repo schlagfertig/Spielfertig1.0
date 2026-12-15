@@ -79,28 +79,34 @@ function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, 
   const apply = async () => {
     setOpen(false);
     setSaving(true);
-    const targetSet = newSet;
-    const targetPos = parseInt(newPos) || 1;
-    const psId = song.ps_id;
-    const setItems = mySongs.filter(ps=>ps.set_name===song.set_name && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
-    const targetItems = mySongs.filter(ps=>ps.set_name===targetSet && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
-    if (targetSet === song.set_name) {
-      const others = setItems.filter(ps=>ps.id!==psId);
-      const clamped = Math.max(1, Math.min(targetPos, setItems.length));
-      others.splice(clamped-1, 0, setItems.find(ps=>ps.id===psId));
-      for (let i=0;i<others.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+others[i].id);
-    } else {
-      const oldOthers = setItems.filter(ps=>ps.id!==psId);
-      for (let i=0;i<oldOthers.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+oldOthers[i].id);
-      const newOthers = [...targetItems];
-      const clamped = Math.max(1, Math.min(targetPos, targetItems.length+1));
-      newOthers.splice(clamped-1, 0, { id: psId });
-      for (let i=0;i<newOthers.length;i++) await sb.update("playlist_songs",{set_name:targetSet,position:i+1},"id=eq."+newOthers[i].id);
+    try {
+      const targetSet = newSet;
+      const targetPos = parseInt(newPos) || 1;
+      const psId = song.ps_id;
+      const setItems = mySongs.filter(ps=>ps.set_name===song.set_name && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
+      const targetItems = mySongs.filter(ps=>ps.set_name===targetSet && ps.playlist_id===playlist.id).sort((a,b)=>a.position-b.position);
+      if (targetSet === song.set_name) {
+        const others = setItems.filter(ps=>ps.id!==psId);
+        const clamped = Math.max(1, Math.min(targetPos, setItems.length));
+        others.splice(clamped-1, 0, setItems.find(ps=>ps.id===psId));
+        for (let i=0;i<others.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+others[i].id);
+      } else {
+        const oldOthers = setItems.filter(ps=>ps.id!==psId);
+        for (let i=0;i<oldOthers.length;i++) await sb.update("playlist_songs",{position:i+1},"id=eq."+oldOthers[i].id);
+        const newOthers = [...targetItems];
+        const clamped = Math.max(1, Math.min(targetPos, targetItems.length+1));
+        newOthers.splice(clamped-1, 0, { id: psId });
+        for (let i=0;i<newOthers.length;i++) await sb.update("playlist_songs",{set_name:targetSet,position:i+1},"id=eq."+newOthers[i].id);
+      }
+      if (notes !== songNotes(song)) {
+        await sb.update("songs", { specialties: packSpecialties(notes, songChart(song), songDuration(song)) }, "id=eq."+song.id);
+      }
+      await onRefresh();
+    } catch (e) {
+      if (!(e && e.offline)) throw e;
+    } finally {
+      setSaving(false);
     }
-    if (notes !== songNotes(song)) {
-      await sb.update("songs", { specialties: packSpecialties(notes, songChart(song), songDuration(song)) }, "id=eq."+song.id);
-    }
-    await onRefresh(); setSaving(false);
   };
   return (
     <div style={{ position:"relative" }}>

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
-import { AUTH_EXPIRED_HINT, C, acceptLists, sb, applyTheme, getLogo, pageWash } from "./core";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { AUTH_EXPIRED_HINT, C, acceptLists, isNetworkFailure, sb, applyTheme, getLogo, pageWash } from "./core";
 import { SealIcon, Spinner, Toast, Btn } from "./ui";
 import { AuthScreen } from "./auth";
 import { BandDetail, Landing } from "./bands";
@@ -13,24 +13,73 @@ function readCache() {
   catch(_) { return null; }
 }
 
+const OFFLINE_HINT = "Offline \u2013 du siehst den zuletzt geladenen Stand";
+
+function deviceOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function readBoot() {
+  const empty = { user: null, notice: "", skip: false };
+  if (typeof window === "undefined") return empty;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("share") || params.get("legal")) return { ...empty, skip: true };
+  const lokal = params.get("lokal") === "1" || (() => { try { return sessionStorage.getItem("sf_lokal") === "1"; } catch (_) { return false; } })();
+  if (lokal) {
+    try { sessionStorage.setItem("sf_lokal", "1"); } catch (_) {}
+    sb.enableLocal();
+    return { user: { id: "local", email: "Lokal" }, notice: "", skip: false };
+  }
+  try {
+    const boot = sb.bootStoredAuth();
+    if (boot.ok) return { user: boot.user, notice: "", skip: false };
+    return { user: null, notice: boot.notice || "", skip: false };
+  } catch (_) {
+    return empty;
+  }
+}
+
+function OfflineBar({ on }) {
+  if (!on) return null;
+  return (
+    <div role="status" aria-live="polite" style={{
+      position:"fixed", top:0, left:0, right:0, zIndex:400, pointerEvents:"none",
+      padding:"6px 12px", paddingTop:"max(6px, env(safe-area-inset-top))",
+      background:"rgba(22,20,14,0.94)", color:"#e8c56b",
+      borderBottom:"1px solid rgba(232,184,75,0.45)",
+      textAlign:"center", fontSize:12, fontWeight:700, letterSpacing:"0.01em",
+      fontFamily:"'Raleway',sans-serif",
+    }}>{OFFLINE_HINT}</div>
+  );
+}
+
 export default function App() {
   const _cache = readCache();
-  const [user,          setUser]   = useState(null);
+  const [boot] = useState(readBoot);
+  const [user,          setUser]   = useState(boot.user);
   const [bands,         setBands]  = useState(_cache?.bands || []);
   const [songs,         setSongs]  = useState(_cache?.songs || []);
   const [gigs,          setGigs]   = useState(_cache?.gigs || []);
   const [playlists,     setPls]    = useState(_cache?.pls || []);
   const [playlistSongs, setPS]     = useState(_cache?.ps || []);
-  const [members,       setMembers]= useState([]);
+  const [setDrummers,   setSetDrummers] = useState(_cache?.drums || []);
+  const [members,       setMembers]= useState(_cache?.members || []);
   const [selBand,       setSelBand]= useState(null);
   const [openTab,      setOpenTab]= useState(null);
   const [gigIntent, setGigIntent] = useState(null);
-  const [loading,       setLoading]= useState(!_cache);
+  const [loading,       setLoading]= useState(() => {
+    if (boot.skip || !boot.user) return false;
+    if (_cache) return false;
+    if (deviceOffline()) return false;
+    return true;
+  });
   const [toast,         setToast]  = useState(null);
   const [offer,         setOffer]  = useState(null);
   const [taking,        setTaking] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem("sf_theme") || "dark");
-  const [authNotice, setAuthNotice] = useState("");
+  const [authNotice, setAuthNotice] = useState(boot.notice || "");
+  const [offline, setOffline] = useState(deviceOffline);
+  const loadAllRef = useRef(null);
   applyTheme(theme);
   const toggleTheme = () => { const t = theme==="dark"?"light":"dark"; localStorage.setItem("sf_theme",t); setTheme(t); };
   const show = (msg, type="success") => setToast({msg,type});
@@ -61,14 +110,32 @@ export default function App() {
       setUser(null);
       setLoading(false);
     };
+    sb._onOfflineSave = (hint) => {
+      setToast({ msg: hint || "Keine Verbindung \u2013 \u00c4nderung nicht gespeichert", type: "error" });
+    };
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
+      setOffline(deviceOffline());
+      if (deviceOffline()) return;
       sb.auth.refreshOnForeground().catch(() => {});
     };
+    const onOffline = () => setOffline(true);
+    const onOnline = () => {
+      setOffline(false);
+      sb.auth.refreshOnForeground().catch(() => {}).then(() => {
+        const reload = loadAllRef.current;
+        if (reload && (sb._token || sb._local)) reload();
+      });
+    };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
       sb._onAuthLost = null;
+      sb._onOfflineSave = null;
     };
   }, []);
 
@@ -89,21 +156,27 @@ export default function App() {
 
   const loadAll = useCallback(async () => {
     if (!sb._local && !sb._token) return;
+    if (deviceOffline()) {
+      setOffline(true);
+      setLoading(false);
+      return;
+    }
     try {
-      const [b,s,g,pl,ps,mem] = await Promise.all([
+      const [b,s,g,pl,ps,mem,drums] = await Promise.all([
         sb.query("bands",         { select:"*", order:"created_at.asc" }),
         sb.query("songs",         { select:"*", order:"created_at.asc" }),
         sb.query("gigs",          { select:"*", order:"date.desc,created_at.desc" }),
         sb.query("playlists",     { select:"*", order:"created_at.asc" }),
         sb.query("playlist_songs",{ select:"*", order:"position.asc" }),
         sb.query("band_members",  { select:"*", order:"created_at.asc" }),
+        sb.query("playlist_set_drummers", { select:"*", order:"playlist_id.asc" }),
       ]);
-      const got = acceptLists([b, s, g, pl, ps, mem]);
+      const got = acceptLists([b, s, g, pl, ps, mem, drums]);
       if (!got.ok) {
-        show("Ladefehler: " + got.error, "error");
+        if (!deviceOffline()) show("Ladefehler: " + got.error, "error");
       } else {
-        const [_b, _s, _g, _pl, _ps, _mem] = got.rows;
-        setBands(_b); setSongs(_s); setGigs(_g); setPls(_pl); setPS(_ps); setMembers(_mem);
+        const [_b, _s, _g, _pl, _ps, _mem, _drums] = got.rows;
+        setBands(_b); setSongs(_s); setGigs(_g); setPls(_pl); setPS(_ps); setMembers(_mem); setSetDrummers(_drums);
         const back = takeLegalReturn();
         if (back) {
           const band = _b.find(b => String(b.id) === back.bandId);
@@ -113,15 +186,17 @@ export default function App() {
           }
         }
         try {
-          localStorage.setItem("sf_cache", JSON.stringify({ bands:_b, songs:_s, gigs:_g, pls:_pl, ps:_ps, ts:Date.now() }));
+          // songs carry charts and specialties. drums are the per-set drummer rows.
+          localStorage.setItem("sf_cache", JSON.stringify({ bands:_b, songs:_s, gigs:_g, pls:_pl, ps:_ps, members:_mem, drums:_drums, ts:Date.now() }));
         } catch(_) {}
       }
     } catch(e) {
-      const msg = e && e.message ? e.message : "";
-      if (msg !== AUTH_EXPIRED_HINT) show("Ladefehler: " + msg, "error");
+      if (isNetworkFailure(e) || deviceOffline()) setOffline(deviceOffline());
+      else if (!e || e.message !== AUTH_EXPIRED_HINT) show("Ladefehler: " + (e && e.message ? e.message : ""), "error");
     }
     setLoading(false);
   },[]);
+  loadAllRef.current = loadAll;
 
   const joinPendingInvites = useCallback(async () => {
     if (!user?.email) return;
@@ -175,13 +250,13 @@ export default function App() {
     await sb.auth.signOut();
     setAuthNotice("");
     setUser(null);
-    setBands([]); setSongs([]); setGigs([]); setPls([]); setPS([]);
+    setBands([]); setSongs([]); setGigs([]); setPls([]); setPS([]); setSetDrummers([]); setMembers([]);
     setSelBand(null);
     setOffer(null);
   };
   const handleDeleteAccount = async () => {
     await sb.auth.deleteAccount();
-    setBands([]); setSongs([]); setGigs([]); setPls([]); setPS([]); setMembers([]);
+    setBands([]); setSongs([]); setGigs([]); setPls([]); setPS([]); setSetDrummers([]); setMembers([]);
     setSelBand(null);
     setOffer(null);
     setUser(null);
@@ -219,6 +294,7 @@ export default function App() {
 
   if (loading) return (
     <div style={{ minHeight:"100vh", background:C.bg, display:"flex", alignItems:"center", justifyContent:"center", flexDirection:"column", gap:16 }}>
+      <OfflineBar on={offline}/>
       <SealIcon size={52}/><Spinner/>
       <div style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.15em" }}>LADEN…</div>
     </div>
@@ -245,8 +321,9 @@ export default function App() {
       <div style={{ position:"fixed", bottom:12, right:12, zIndex:5, pointerEvents:"none" }}>
         <img src={getLogo()} alt="" style={{ width:56, height:56, objectFit:"contain", opacity:0.85, userSelect:"none" }}/>
       </div>
+      <OfflineBar on={offline}/>
       {selBand ? (
-        <BandDetail band={selBand} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={bands} members={members} user={user}
+        <BandDetail band={selBand} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} setDrummers={setDrummers} allBands={bands} members={members} user={user}
           onBack={()=>{setSelBand(null);setGigIntent(null);setOpenTab(null);}} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme} startGig={gigIntent} onGigConsumed={()=>setGigIntent(null)} initialTab={openTab}/>
       ) : (
         <Landing bands={bands} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} user={user} onSelect={(band)=>{setOpenTab(null);setSelBand(band);}} onOpenNext={(band,gig)=>{setOpenTab(null);setGigIntent(gig);setSelBand(band);}} onLogout={handleLogout} onLeaveLocal={leaveLocal} onDeleteAccount={handleDeleteAccount} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme}/>
