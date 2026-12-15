@@ -239,7 +239,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const [meterOverride, setMeterOverride] = useState({});
   const listRef = useRef(null);
   const nowRef = useRef(null);
-  useWakeLock(true);
+  const screenOn = useWakeLock(true);
   const offline = useOffline();
 
   useEffect(() => {
@@ -357,6 +357,9 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
             <button onClick={toggleTheme} title="Hell/Dunkel" style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: "50%", color: C.teal, cursor: "pointer", fontSize: 18, width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>{theme === "dark" ? "☀️" : "🌙"}</button>
           )}
           <div style={{ flex: 1, minWidth: 0, color: C.white, fontWeight: 400, fontSize: narrow ? 18 : 24, fontFamily: "'Bebas Neue',cursive", letterSpacing: "0.05em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{playlist.name}</div>
+          {screenOn && (
+            <span title="Bildschirm bleibt an" aria-label="Bildschirm bleibt an" style={{ width: 7, height: 7, borderRadius: "50%", background: C.teal, flexShrink: 0 }} />
+          )}
           {narrow && <HeadToggle open={headOpen} onClick={() => setHeadOpen(o => !o)} />}
         </div>
         <div style={{

@@ -8,6 +8,7 @@ import { GigMode } from "./gigMode";
 import { parseSetlistText, matchParsedSongs } from "./playlistImport";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { SetlistOverview, joinSetlist } from "./overview";
+import { primeWakeLock } from "./wakeLock";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
 
@@ -467,7 +468,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           <ToolTile style={tileStyle} icon="🖨" label="PDF" onClick={()=>setPrintOpen(true)}/>
           <ToolTile style={tileStyle} icon="🔗" label="Teilen" onClick={sharePl}/>
           <ToolTile style={tileStyle} icon="☰" label="Übersicht" onClick={()=>setOverviewOpen(true)}/>
-          <ToolTile style={tileStyle} icon="🎸" label="Gig" primary onClick={()=>setGigMode(true)}/>
+          <ToolTile style={tileStyle} icon="🎸" label="Gig" primary onClick={()=>{ primeWakeLock(); setGigMode(true); }}/>
         </div>
       </div>
       <SealLine/>
