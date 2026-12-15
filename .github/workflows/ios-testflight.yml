@@ -103,23 +103,21 @@ jobs:
           </dict>
           </plist>
           EOF
-          xcodebuild \
+          # Ungesignet archivieren. Automatische Signierung beim Archiv
+          # verlangt ein Development-Profil und damit ein registriertes Gerät.
+          # Die App-Store-Signierung passiert erst beim Export.
+          xcodebuild archive \
             -workspace App.xcworkspace \
             -scheme App \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$API_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
             MARKETING_VERSION=1.0 \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            archive
-          xcodebuild \
-            -exportArchive \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+          xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
