@@ -53,6 +53,20 @@ function useSwipeBack(onBack) {
   }, [onBack]);
 }
 
+function useOffline() {
+  const [off, setOff] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    const sync = () => setOff(typeof navigator !== "undefined" && navigator.onLine === false);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+  return off;
+}
+
 function useIsNarrow(max = 720) {
   const [narrow, setNarrow] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width:" + max + "px)").matches
@@ -242,4 +256,4 @@ function Spinner() {
   return <div style={{ width:20, height:20, border:"2px solid #222", borderTop:"2px solid "+C.teal, borderRadius:"50%", animation:"spin .7s linear infinite" }}/>;
 }
 
-export { useIsNarrow, useSwipeBack, HeadToggle, ToolTile, SealLine, Bang, LiveMark, BrandWordmark, Btn, Field, Sel, Badge, Toast, Confirm, Modal, SealIcon, Spinner };
+export { useIsNarrow, useOffline, useSwipeBack, HeadToggle, ToolTile, SealLine, Bang, LiveMark, BrandWordmark, Btn, Field, Sel, Badge, Toast, Confirm, Modal, SealIcon, Spinner };

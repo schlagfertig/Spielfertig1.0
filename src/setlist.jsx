@@ -3,7 +3,7 @@ import { C, sb } from "./core";
 import { Btn, Field, SealLine, Modal, Confirm, useSwipeBack } from "./ui";
 import { PlaylistEditor } from "./playlistEditor";
 
-function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdit, canManage, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, onWideEditor }) {
+function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDrummers, canEdit, canManage, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, onWideEditor }) {
   const [view, setView]         = useState("gigs");
   const [selGig, setSelGig]     = useState(null);
   const [selPl, setSelPl]       = useState(null);
@@ -41,7 +41,7 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
     }
   }, [startGig]);
 
-  if ((view==="editor"||view==="gig")&&selPl) return <PlaylistEditor playlist={selPl} allSongs={allSongs} playlistSongs={playlistSongs} canEdit={canEdit} canManage={canManage} onBack={()=>setView("playlists")} onRefresh={onRefresh} bandName={band.name} bandId={band.id} show={show} theme={theme} toggleTheme={toggleTheme} startInGig={view==="gig"} onWideEditor={onWideEditor} gig={selGig}/>;
+  if ((view==="editor"||view==="gig")&&selPl) return <PlaylistEditor playlist={selPl} allSongs={allSongs} playlistSongs={playlistSongs} cachedSetDrummers={setDrummers} canEdit={canEdit} canManage={canManage} onBack={()=>setView("playlists")} onRefresh={onRefresh} bandName={band.name} bandId={band.id} show={show} theme={theme} toggleTheme={toggleTheme} startInGig={view==="gig"} onWideEditor={onWideEditor} gig={selGig}/>;
 
   if (view==="playlists"&&selGig) return (
     <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
@@ -55,7 +55,7 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
         <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>+ Weitere Playlist</div>
         <div style={{ display:"flex", gap:8 }}>
           <Field value={plName} onChange={setPlName} placeholder="z. B. Probe, Alternative…"/>
-          <Btn onClick={async()=>{ if(plName){ setSaving(true); const pl = await sb.insert("playlists",{gig_id:selGig.id,name:plName}); setPlName(""); await onRefresh(); if(pl?.id){ openEditor(selGig, pl); show("Playlist erstellt!"); } else { show("Playlist konnte nicht erstellt werden."); } setSaving(false); }}} disabled={!plName||saving}>Erstellen</Btn>
+          <Btn onClick={async()=>{ if(!plName) return; setSaving(true); try { const pl = await sb.insert("playlists",{gig_id:selGig.id,name:plName}); setPlName(""); await onRefresh(); if(pl?.id){ openEditor(selGig, pl); show("Playlist erstellt!"); } else if(!(pl&&pl.offline)) { show("Playlist konnte nicht erstellt werden."); } } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } finally { setSaving(false); } }} disabled={!plName||saving}>Erstellen</Btn>
         </div>
       </div>
       )}
@@ -88,12 +88,16 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
           </select>
           <Btn full disabled={!tmplGig||!tmplName||copying} onClick={async()=>{
             setCopying(true);
-            const newPl = await sb.insert("playlists",{gig_id:parseInt(tmplGig),name:tmplName});
-            const srcSongs = playlistSongs.filter(ps=>ps.playlist_id===template.id);
-            for (const ps of srcSongs) {
-              await sb.insert("playlist_songs",{playlist_id:newPl.id,song_id:ps.song_id,set_name:ps.set_name,position:ps.position});
-            }
-            if (newPl?.id) {
+            try {
+              const newPl = await sb.insert("playlists",{gig_id:parseInt(tmplGig),name:tmplName});
+              if (!newPl?.id) {
+                if (!(newPl && newPl.offline)) show("Kopieren fehlgeschlagen.");
+                return;
+              }
+              const srcSongs = playlistSongs.filter(ps=>ps.playlist_id===template.id);
+              for (const ps of srcSongs) {
+                await sb.insert("playlist_songs",{playlist_id:newPl.id,song_id:ps.song_id,set_name:ps.set_name,position:ps.position});
+              }
               const drums = await sb.query("playlist_set_drummers", { select:"*", filter:"playlist_id=eq."+template.id });
               if (Array.isArray(drums)) {
                 for (const d of drums) {
@@ -102,12 +106,15 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
                   await sb.insert("playlist_set_drummers", { playlist_id:newPl.id, set_name:d.set_name, drummer:name });
                 }
               }
+              await onRefresh();
+              const targetGig = bandGigs.find(g=>String(g.id)===String(tmplGig)) || selGig;
+              setTemplate(null);
+              openEditor(targetGig, newPl); show("Playlist kopiert!");
+            } catch (e) {
+              if (!(e && e.offline)) show((e && e.message) || "Kopieren fehlgeschlagen.", "error");
+            } finally {
+              setCopying(false);
             }
-            await onRefresh();
-            const targetGig = bandGigs.find(g=>String(g.id)===String(tmplGig)) || selGig;
-            setTemplate(null); setCopying(false);
-            if(newPl?.id){ openEditor(targetGig, newPl); show("Playlist kopiert!"); }
-            else show("Kopieren fehlgeschlagen.");
           }}>{copying?"Kopiere…":"Playlist erstellen ✓"}</Btn>
         </div>
       </Modal>}
@@ -116,12 +123,18 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
           <Field value={renameTxt} onChange={setRenameTxt} placeholder="Neuer Name…"/>
           <Btn full disabled={!renameTxt||saving} onClick={async()=>{
             setSaving(true);
-            await sb.update("playlists",{name:renameTxt},"id=eq."+renaming.id);
-            await onRefresh(); show("Playlist umbenannt!"); setRenaming(null); setSaving(false);
+            try {
+              await sb.update("playlists",{name:renameTxt},"id=eq."+renaming.id);
+              await onRefresh(); show("Playlist umbenannt!"); setRenaming(null);
+            } catch (e) {
+              if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+            } finally {
+              setSaving(false);
+            }
           }}>Umbenennen ✓</Btn>
         </div>
       </Modal>}
-      {confirm&&<Confirm msg={'"'+confirm.item.name+'" löschen?'} onOk={async()=>{ await sb.delete("playlists","id=eq."+confirm.item.id); await onRefresh(); show("Playlist gelöscht."); setConfirm(null); }} onCancel={()=>setConfirm(null)}/>}
+      {confirm&&<Confirm msg={'"'+confirm.item.name+'" löschen?'} onOk={async()=>{ try { await sb.delete("playlists","id=eq."+confirm.item.id); await onRefresh(); show("Playlist gelöscht."); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } }} onCancel={()=>setConfirm(null)}/>}
     </div>
   );
 
@@ -138,24 +151,28 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
           <div style={{ color:C.grayDim, fontSize:11 }}>Erste Playlist kommt automatisch — gleich zum Bearbeiten.</div>
           <Btn full disabled={!gigName||saving} onClick={async()=>{
             setSaving(true);
-            const gig = await sb.insert("gigs",{band_id:band.id,name:gigName,date:gigDate||null});
-            if(!gig?.id){
-              show("Gig konnte nicht erstellt werden.");
+            try {
+              const gig = await sb.insert("gigs",{band_id:band.id,name:gigName,date:gigDate||null});
+              if(!gig?.id){
+                if (!(gig && gig.offline)) show("Gig konnte nicht erstellt werden.");
+                return;
+              }
+              const pl = await sb.insert("playlists",{gig_id:gig.id,name:gigName});
+              setGigName(""); setGigDate("");
+              await onRefresh();
+              if(pl?.id){
+                openEditor(gig, pl);
+                show("Setlist angelegt!");
+              } else if (!(pl && pl.offline)) {
+                setSelGig(gig);
+                setView("playlists");
+                show("Gig erstellt — Playlist bitte manuell anlegen.");
+              }
+            } catch (e) {
+              if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+            } finally {
               setSaving(false);
-              return;
             }
-            const pl = await sb.insert("playlists",{gig_id:gig.id,name:gigName});
-            setGigName(""); setGigDate("");
-            await onRefresh();
-            if(pl?.id){
-              openEditor(gig, pl);
-              show("Setlist angelegt!");
-            } else {
-              setSelGig(gig);
-              setView("playlists");
-              show("Gig erstellt — Playlist bitte manuell anlegen.");
-            }
-            setSaving(false);
           }}>{saving?"Lege an…":"Setlist anlegen"}</Btn>
         </div>
       </div>
@@ -177,7 +194,7 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, canEdi
           </div>
         ))}
       </div>
-      {confirm&&<Confirm msg={`Gig „${confirm.item.name}" löschen?`} onOk={async()=>{ await sb.delete("gigs","id=eq."+confirm.item.id); await onRefresh(); show("Gig gelöscht."); setConfirm(null); }} onCancel={()=>setConfirm(null)}/>}
+      {confirm&&<Confirm msg={`Gig „${confirm.item.name}" löschen?`} onOk={async()=>{ try { await sb.delete("gigs","id=eq."+confirm.item.id); await onRefresh(); show("Gig gelöscht."); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } }} onCancel={()=>setConfirm(null)}/>}
     </div>
   );
 }

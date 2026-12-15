@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { C, sb, getBandLogo, bandLogoImgStyle, glassStyle, pageWash, orderBands, readBandOrder } from "./core";
 import { packFromExport, importPackIntoAccount } from "./takeover";
-import { Btn, Field, Badge, Modal, SealLine, Spinner, BrandWordmark, LiveMark } from "./ui";
+import { Btn, Field, Badge, Modal, SealLine, Spinner, BrandWordmark, LiveMark, useOffline } from "./ui";
 import { LegalLinks } from "./legal";
 
 const BAND_COLORS = [
@@ -35,7 +35,7 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
       show("Band erstellt!");
       onClose();
     } catch(e) {
-      show("Fehler: " + e.message, "error");
+      show(e && e.offline ? e.message : ("Fehler: " + (e && e.message ? e.message : "")), "error");
       setSaving(false);
     }
   };
@@ -144,6 +144,7 @@ function shortDate(dateStr) {
 }
 
 function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect, onOpenNext, onLogout, onLeaveLocal, onDeleteAccount, onRefresh, show, theme, toggleTheme }) {
+  const offline = useOffline();
   const [showAddBand, setShowAddBand] = useState(false);
   const [delBand, setDelBand] = useState(null);
   const [delSaving, setDelSaving] = useState(false);
@@ -298,14 +299,19 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
 
   const handleDeleteBand = async () => {
     setDelSaving(true);
-    await sb.delete("bands", "id=eq." + delBand.id);
-    await onRefresh();
-    show("Band gelöscht.");
-    setDelBand(null); setDelSaving(false);
+    try {
+      await sb.delete("bands", "id=eq." + delBand.id);
+      await onRefresh();
+      show("Band gelöscht.");
+      setDelBand(null);
+    } catch (e) {
+      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+    }
+    setDelSaving(false);
   };
 
   return (
-    <div style={{ height:"100vh", background:pageWash, backgroundAttachment:"fixed", display:"flex", flexDirection:"column", overflow:"hidden" }}>
+    <div style={{ height:"100vh", background:pageWash, backgroundAttachment:"fixed", display:"flex", flexDirection:"column", overflow:"hidden", paddingTop: offline ? 34 : 0, boxSizing:"border-box" }}>
       <header style={{ ...glassStyle({ background: "rgba(22,30,34,0.62)", borderRadius: 0, border: "none", borderBottom: "1px solid rgba(255,255,255,0.16)" }), padding:"14px 16px", flexShrink:0, zIndex:20 }}>
         <div style={{ maxWidth:760, margin:"0 auto", display:"flex", alignItems:"center", gap:14, flexWrap:"wrap" }}>
           <img src="/logo-schlagfertig.png" alt="" style={{ height:44, width:"auto", objectFit:"contain", flexShrink:0 }}/>
