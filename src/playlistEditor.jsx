@@ -9,6 +9,7 @@ import { parseSetlistText, matchParsedSongs } from "./playlistImport";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { SetlistOverview, joinSetlist } from "./overview";
 import { primeWakeLock } from "./wakeLock";
+import { deliverSetlistText, formatSetlistText, isShareCancel, primeSetlistShare } from "./setlistText";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
 
@@ -54,6 +55,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     } catch (_) {}
   };
   useEffect(() => { loadSetDrummers(); }, [playlist.id, cachedSetDrummers]);
+  useEffect(() => { primeSetlistShare(); }, []);
 
   const mySongs  = playlistSongs.filter(ps=>ps.playlist_id===playlist.id);
   const bandSongs= allSongs.filter(s=>s.band_id===bandId);
@@ -304,6 +306,27 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     } else { show(url,"success"); }
   };
 
+  const shareSetlist = async (e) => {
+    if (e) { e.stopPropagation(); e.preventDefault(); }
+    const text = formatSetlistText({
+      playlist,
+      gig,
+      allSongs,
+      playlistSongs,
+      prefs: printPrefs,
+      origin: typeof window !== "undefined" ? window.location.origin : "",
+    });
+    try {
+      const mode = await deliverSetlistText(text, {
+        title: (gig && gig.name) || (playlist && playlist.name) || "Setlist",
+      });
+      if (mode === "copied" && show) show("Setlist kopiert");
+    } catch (err) {
+      if (isShareCancel(err)) return;
+      if (show) show("Teilen hat nicht geklappt", "error");
+    }
+  };
+
   const poolSongRow = (song) => (
     <div key={song.id} onClick={()=>{ if (!orderEdit) togglePick(song); }} onPointerDown={orderEdit?(e)=>{ e.preventDefault(); beginDrag({ kind:"pool", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"7px 8px", background: picked.some(s=>s.id===song.id)?"#161a1d":"#1c2226", borderRadius:4, border:"1px solid "+(dragId==="pool-"+song.id||picked.some(s=>s.id===song.id)?C.teal:"#2f383d"), opacity: dragId==="pool-"+song.id ? .45 : 1, cursor: orderEdit?"grab":"pointer", touchAction: orderEdit?"none":"auto", userSelect:"none" }}>
       <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
@@ -466,7 +489,8 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           {canEdit && <ToolTile style={tileStyle} icon="↕" label={orderEdit ? "Fertig" : "Folge"} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
           {canEdit && <ToolTile style={tileStyle} icon="📥" label="Import" onClick={()=>setImportOpen(true)}/>}
           <ToolTile style={tileStyle} icon="🖨" label="PDF" onClick={()=>setPrintOpen(true)}/>
-          <ToolTile style={tileStyle} icon="🔗" label="Teilen" onClick={sharePl}/>
+          <ToolTile style={tileStyle} icon="📤" label="Teilen" onClick={shareSetlist}/>
+          <ToolTile style={tileStyle} icon="🔗" label="Link" onClick={sharePl}/>
           <ToolTile style={tileStyle} icon="☰" label="Übersicht" onClick={()=>setOverviewOpen(true)}/>
           <ToolTile style={tileStyle} icon="🎸" label="Gig" primary onClick={()=>{ primeWakeLock(); setGigMode(true); }}/>
         </div>
