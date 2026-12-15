@@ -7,6 +7,7 @@ import { SharedView } from "./shared";
 import { LegalView, takeLegalReturn } from "./legal";
 import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, dropExistingBands, accountBandNames, importPackIntoAccount } from "./takeover";
 import { consumeAddressBarShare } from "./songShareImport";
+import { primeWakeLock } from "./wakeLock";
 
 function readCache() {
   try { const raw = localStorage.getItem("sf_cache"); return raw ? JSON.parse(raw) : null; }
@@ -326,7 +327,7 @@ export default function App() {
         <BandDetail band={selBand} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} setDrummers={setDrummers} allBands={bands} members={members} user={user}
           onBack={()=>{setSelBand(null);setGigIntent(null);setOpenTab(null);}} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme} startGig={gigIntent} onGigConsumed={()=>setGigIntent(null)} initialTab={openTab}/>
       ) : (
-        <Landing bands={bands} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} user={user} onSelect={(band)=>{setOpenTab(null);setSelBand(band);}} onOpenNext={(band,gig)=>{setOpenTab(null);setGigIntent(gig);setSelBand(band);}} onLogout={handleLogout} onLeaveLocal={leaveLocal} onDeleteAccount={handleDeleteAccount} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme}/>
+        <Landing bands={bands} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} user={user} onSelect={(band)=>{setOpenTab(null);setSelBand(band);}} onOpenNext={(band,gig)=>{primeWakeLock();setOpenTab(null);setGigIntent(gig);setSelBand(band);}} onLogout={handleLogout} onLeaveLocal={leaveLocal} onDeleteAccount={handleDeleteAccount} onRefresh={loadAll} show={show} theme={theme} toggleTheme={toggleTheme}/>
       )}
 
       {offer && (

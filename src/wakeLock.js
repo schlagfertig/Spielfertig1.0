@@ -1,36 +1,74 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createWakeController } from "./wakeSession";
+
+/**
+ * Gemeinsame Session für Gig, Übersicht und Share.
+ * Der Zähler übersteht React StrictMode: der erste Cleanup gibt das
+ * Lock erst im nächsten Tick frei, der zweite Mount behält es.
+ */
+let session = null;
+let holds = 0;
+let dropTimer = null;
+const listeners = new Set();
+
+function ensureSession() {
+  if (!session) {
+    session = createWakeController({
+      onStatus(snap) {
+        listeners.forEach((fn) => {
+          try { fn(snap); } catch (_) {}
+        });
+      },
+    });
+  }
+  return session;
+}
+
+/** Im Klick auf Gig aufrufen, damit iOS play() und wakeLock in der Geste starten. */
+export function primeWakeLock() {
+  const ctrl = ensureSession();
+  ctrl.watch();
+  ctrl.acquire({ gesture: true });
+  clearTimeout(dropTimer);
+  dropTimer = setTimeout(() => {
+    if (holds === 0 && session) {
+      session.release();
+      session = null;
+    }
+  }, 5000);
+}
 
 /** Hält den Bildschirm an, solange die Ansicht offen ist (Gig + Share). */
 export function useWakeLock(active = true) {
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!active) return;
-    if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
-    let lock = null;
-    let cancelled = false;
-
-    const request = async () => {
-      if (cancelled || document.visibilityState !== "visible") return;
-      if (lock) return;
-      try {
-        const l = await navigator.wakeLock.request("screen");
-        if (cancelled) { try { l.release(); } catch (_) {} return; }
-        lock = l;
-        l.addEventListener("release", () => { lock = null; });
-      } catch (_) {}
+    if (!active) {
+      setHeld(false);
+      return undefined;
+    }
+    const ctrl = ensureSession();
+    holds += 1;
+    clearTimeout(dropTimer);
+    dropTimer = null;
+    let alive = true;
+    const onStatus = (snap) => {
+      if (alive) setHeld(!!(snap && snap.held));
     };
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") request();
-    };
-
-    request();
-    document.addEventListener("visibilitychange", onVisible);
-    document.addEventListener("pointerdown", request, { passive: true });
+    listeners.add(onStatus);
+    ctrl.watch();
+    ctrl.acquire({ gesture: false }).then((snap) => {
+      if (alive) setHeld(!!(snap && snap.held));
+    });
     return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVisible);
-      document.removeEventListener("pointerdown", request);
-      if (lock) { try { lock.release(); } catch (_) {} }
+      alive = false;
+      listeners.delete(onStatus);
+      holds -= 1;
+      queueMicrotask(() => {
+        if (holds > 0 || !session) return;
+        session.release();
+        session = null;
+      });
     };
   }, [active]);
+  return held;
 }
