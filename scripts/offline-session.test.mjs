@@ -245,7 +245,8 @@ async function run() {
   assert(appSrc.includes("pls:_pl") && appSrc.includes("ps:_ps"), "cache stores setlists and set order");
   assert(!appSrc.includes('removeItem("sf_cache")'), "a failed load does not delete the cache");
   assert(editorSrc.includes("cachedSetDrummers"), "stage mode can read cached set drummers");
-  assert(swSrc.includes("spielfertig-v102"), "service worker cache is v102");
+  assert(swSrc.includes("spielfertig-v103"), "service worker cache is v103");
+  assert(!swSrc.includes("spielfertig-v102"), "service worker does not reuse v102");
   assert(!swSrc.includes("spielfertig-v101"), "service worker does not reuse v101");
   assert(!swSrc.includes("spielfertig-v100"), "service worker does not reuse v100");
   assert(!swSrc.includes("spielfertig-v99"), "service worker does not reuse v99");

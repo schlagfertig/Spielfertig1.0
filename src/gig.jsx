@@ -13,7 +13,7 @@ function BpmBadge({ bpm, size=44 }) {
   );
 }
 
-function GigMetronome({ bpm, autoStart, size=44, now=false, accent, meter }) {
+function GigMetronome({ bpm, autoStart, size=44, now=false, accent, meter, onUserToggle }) {
   const { active, beat, beatIndex, accent: downbeat, toggle, start, stop } = useMetronome(bpm, meter || "4/4");
   const userMuted = useRef(false);
   const owned = useRef(false);
@@ -38,6 +38,7 @@ function GigMetronome({ bpm, autoStart, size=44, now=false, accent, meter }) {
     if (autoStart && !active) userMuted.current = false;
     if (!active) owned.current = true;
     toggle(e);
+    if (typeof onUserToggle === "function") onUserToggle();
   };
   const large = size >= 72;
   const paint = accent || C.teal;

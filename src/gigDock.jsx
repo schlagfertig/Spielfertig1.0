@@ -50,7 +50,7 @@ function rowId(song) {
   return song.ps_id || (String(song.id) + ":" + String(song.position || ""));
 }
 
-export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChartText, narrow, onNext, showClick, stack, onTapBpm, onCycleMeter }) {
+export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChartText, narrow, onNext, showClick, stack, onTapBpm, onCycleMeter, onMetronome }) {
   const disabled = !nextSong || (current && rowId(nextSong) === rowId(current));
   const clickSize = stack ? 124 : (narrow ? 112 : 148);
   const noteLines = nextSong
@@ -134,7 +134,7 @@ export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChar
               {current.meter || "4/4"}
             </button>
           </div>
-          <GigMetronome bpm={current.bpm} meter={current.meter || "4/4"} autoStart size={clickSize} now accent={C.teal}/>
+          <GigMetronome bpm={current.bpm} meter={current.meter || "4/4"} autoStart size={clickSize} now accent={C.teal} onUserToggle={onMetronome}/>
         </div>
       )}
       <button
