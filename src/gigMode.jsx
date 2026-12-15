@@ -7,6 +7,7 @@ import { SongFold, FoldBtn } from "./songPanels";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialties, chartSummary } from "./chart";
 import { useWakeLock } from "./wakeLock";
+import { hapticTap } from "./haptics";
 import {
   skipStorageKey, playNextStorageKey,
   parseSkipped, toggleSkipped, parsePlayNext, serializePlayNext, togglePlayNext,
@@ -69,9 +70,7 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
     const clearTimer = () => {
       if (g.timer) { clearTimeout(g.timer); g.timer = null; }
     };
-    const buzz = () => {
-      try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {}
-    };
+    const buzz = () => { hapticTap(); };
     const down = (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const node = e.target && e.target.nodeType === 3 ? e.target.parentElement : e.target;
@@ -307,6 +306,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
 
   const selectSong = (song) => {
     if (!song || isSkipped(song)) return;
+    hapticTap();
     setCurrentSongId(song.ps_id);
   };
 
@@ -587,6 +587,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           nextChartText={nextChartText}
           narrow={narrow}
           showClick={showClickDock}
+          onMetronome={() => hapticTap()}
           onNext={() => selectSong(nextSong)}
         />
       )}
