@@ -22,7 +22,11 @@ Das ist `vite build` und danach `npx cap sync ios`. `ios/` nicht noch einmal mit
 
 `.github/workflows/ios-testflight.yml` startet **nur** über Actions → **iOS TestFlight** → Run workflow. Es gibt keinen Lauf bei Push oder Pull Request. Fehlt ein Secret, bricht der Lauf sofort ab. Dann wird nichts signiert und nichts hochgeladen.
 
-Der Lauf macht ein Release-Archiv mit automatischer Signierung (`-allowProvisioningUpdates` und der App-Store-Connect-API-Schlüssel) und lädt es zu TestFlight hoch. Die Versionsnummer bleibt 1.0. Die Build-Nummer im hochgeladenen Archiv ist die Laufnummer von GitHub Actions, damit ein zweiter Upload nicht an Build 1 hängen bleibt. Im Repository bleibt Build 1 stehen.
+Der Lauf archiviert **ohne** Signatur (`CODE_SIGNING_ALLOWED=NO`). Automatische Signierung schon beim Archiv verlangt ein Development-Profil, und das geht nur mit einem registrierten Gerät. Beim Export signiert `xcodebuild -exportArchive` für den App Store (`method` `app-store-connect`, `signingStyle` `automatic`, `destination` `upload`) und lädt nach TestFlight hoch. Dafür gibt es kein Development-Profil und kein Gerät.
+
+Die Versionsnummer bleibt 1.0. Die Build-Nummer im hochgeladenen Archiv ist die Laufnummer von GitHub Actions, damit ein zweiter Upload nicht an Build 1 hängen bleibt. Im Repository bleibt Build 1 stehen.
+
+Die Kennung `de.schlagfertig.live` legt der Export nur an, wenn der API-Schlüssel das darf. Cloud-Signierung (`-allowProvisioningUpdates`) braucht die Rolle **Admin** oder Account Holder. Ein Schlüssel mit der Rolle **App-Manager** kann einen schon signierten Build hochladen, aber kein App-Store-Profil und kein Distribution-Zertifikat anlegen und die Kennung nicht registrieren. Der hinterlegte Schlüssel ist App-Manager. Der nächste Lauf scheitert am Export, bis der Schlüssel Admin ist oder ein Admin Zertifikat, Kennung und App-Store-Profil schon angelegt hat.
 
 ## Secrets
 
@@ -40,7 +44,7 @@ Die `.p8`-Datei gibt es nur einmal beim Anlegen. Apple zeigt sie danach nicht wi
 ### Wo die Werte bei Apple stehen
 
 1. [App Store Connect](https://appstoreconnect.apple.com) → **Benutzer und Zugriffsrechte** → **Integrationen** → **App Store Connect API**.
-2. Team-Schlüssel erzeugen. Die Rolle muss Zertifikate und Profile anlegen dürfen, sonst scheitert die automatische Signierung. Dafür reicht in der Praxis die Rolle **Admin**. Nur Hochladen ohne neue Zertifikate kann auch **App-Manager**.
+2. Team-Schlüssel erzeugen. Für diesen Ablauf muss die Rolle **Admin** sein (oder Account Holder). **App-Manager** reicht nicht: der Export legt Kennung, Distribution-Zertifikat und App-Store-Profil selbst an.
 3. Key ID und Issuer ID ablesen. Die `.p8` herunterladen und ihren Text in `ASC_KEY_P8` einfügen.
 4. Team-ID: [developer.apple.com/account](https://developer.apple.com/account) → **Membership details** → **Team ID**. Das ist `APPLE_TEAM_ID`.
 
