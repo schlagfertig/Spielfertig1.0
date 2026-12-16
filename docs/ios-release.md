@@ -2,7 +2,7 @@
 
 Die Hülle liegt unter `ios/`. Anzeigename auf dem Home-Bildschirm: **Schlagfertig‽ Live**. Kennung: `de.schlagfertig.live`. Version im Projekt: 1.0, Build 1. Abhängigkeiten kommen über CocoaPods, das ist die Vorgabe von Capacitor 7.6.
 
-Capacitor 7 legt das Deployment Target auf iOS 14.0. Der Check läuft auf `macos-26-intel` mit Xcode 26, und das übersetzt kein Ziel unter iOS 15. Im Projekt und im Podfile steht deshalb **iOS 15.0**, sonst wird der Simulator-Check rot. Der arm64-Runner `macos-latest` hat den ersten Lauf nicht angenommen.
+Simulator-Check und TestFlight laufen auf dem Runner `xcode-27` (arm64, macOS 27). Dort ist Xcode 27.1 der Default über `/Applications/Xcode.app`. Der Workflow wählt mit `xcode-select` das neueste installierte Xcode 27 und bricht ab, wenn `xcodebuild -version` nicht mit 27 beginnt. Damit gilt das iOS-27-SDK. Das Deployment Target bleibt **iOS 15.0**: das ist die Untergrenze von Xcode 27, und das Podfile hebt die Capacitor-Pods (Vorlage 14.0) darauf an. Node 22 und CocoaPods 1.17 liegen auf dem Image. Signierung und Secrets sind unverändert.
 
 Der Eintrag in App Store Connect existiert schon: Name „Schlagfertig‽ Live“, Apple-ID 6847477716, SKU `schlagfertig-live`. Keinen zweiten Eintrag anlegen.
 
