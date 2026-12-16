@@ -13,7 +13,8 @@ permissions:
 jobs:
   testflight:
     name: TestFlight
-    runs-on: macos-26-intel
+    # Image xcode-27 (arm64). Xcode 27 wird im Schritt danach fest gewählt.
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Secrets prüfen
@@ -42,6 +43,31 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Xcode 27
+        run: |
+          set -euo pipefail
+          selected=$(
+            find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' -print \
+              | sed 's|^/Applications/||;s|\.app$||' \
+              | grep -E '^Xcode_27(\.[0-9]+)?$' \
+              | sort -V \
+              | tail -1
+          )
+          if [ -z "$selected" ]; then
+            echo "Kein Xcode 27 unter /Applications. Installiert:"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          sudo xcode-select -s "/Applications/${selected}.app"
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+          xcode-select -p
+          xcodebuild -version
+          version=$(xcodebuild -version | awk 'NR==1 { print $2 }')
+          case "$version" in
+            27.*) ;;
+            *) echo "Xcode 27 erforderlich, aktiv ist ${version}."; exit 1 ;;
+          esac
 
       - name: Web-Build und Sync
         run: |
