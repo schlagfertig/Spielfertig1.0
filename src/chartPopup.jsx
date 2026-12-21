@@ -1,9 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { C } from "./core";
 import { Btn, useSwipeBack } from "./ui";
 import { FoldBtn } from "./songPanels";
 import { useI18n } from "./i18n.jsx";
 import { normalizeChart, feelLabel, sectionLabel } from "./chart";
+import {
+  CHART_FIT_TWO_COL_MIN,
+  chartFitMetrics, chartFitVars, chartFitWide, chartFormGridStyle, pickChartFit,
+} from "./chartPopup.js";
 
 export function ChartFoldButton({ open, onClick }) {
   const { t } = useI18n();
@@ -23,22 +27,66 @@ function Fact({ label, value }) {
     <div style={{
       background: C.tealDim,
       border: "1px solid " + C.tealBorder,
-      borderRadius: 10,
-      padding: "10px 12px",
+      borderRadius: "var(--c-row-radius)",
+      padding: "var(--c-fact-pad)",
       minWidth: 0,
     }}>
-      <div style={{ color: C.teal, fontSize: 11, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase" }}>{label}</div>
-      <div style={{ color: C.white, fontSize: 22, fontWeight: 800, fontFamily: "'Space Mono',monospace", marginTop: 4, lineHeight: 1.2, overflowWrap: "anywhere" }}>{value}</div>
+      <div style={{ color: C.teal, fontSize: "var(--c-fact-label)", fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", lineHeight: 1.1 }}>{label}</div>
+      <div style={{ color: C.white, fontSize: "var(--c-fact-value)", fontWeight: 800, fontFamily: "'Space Mono',monospace", marginTop: 2, lineHeight: 1.15, overflowWrap: "anywhere" }}>{value}</div>
     </div>
   );
 }
 
+function applyChartFit(nodes, step, layout, formCount) {
+  const card = nodes.card;
+  if (!card) return;
+  const cols = layout && layout.cols ? layout.cols : 1;
+  const vars = chartFitVars(step, layout);
+  for (const key in vars) card.style.setProperty(key, vars[key]);
+  const metrics = chartFitMetrics(step);
+  if (nodes.title) nodes.title.style.webkitLineClamp = String(metrics.titleLines);
+  const grid = nodes.grid;
+  if (grid) {
+    const g = chartFormGridStyle(cols, formCount);
+    grid.style.display = g.display;
+    grid.style.gridTemplateColumns = g.gridTemplateColumns;
+    grid.style.gridAutoFlow = g.gridAutoFlow;
+    grid.style.gridTemplateRows = g.gridTemplateRows;
+    grid.style.columnGap = g.columnGap;
+    grid.style.rowGap = g.rowGap;
+    grid.style.alignItems = g.alignItems;
+  }
+}
+
+// The form pane gets an explicit height so flex min-content cannot
+// inflate it past the screen. The fit loop trusts scrollHeight against
+// that pane. A short form then shrinks the sheet to its content.
+function pinFormPane(card, header, footer, body) {
+  if (!card || !header || !footer || !body) return 0;
+  const h = Math.max(0, card.clientHeight - header.offsetHeight - footer.offsetHeight);
+  body.style.flex = "0 0 auto";
+  body.style.height = h + "px";
+  return h;
+}
+
 export function ChartPopup({ song, chart, onClose }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const closeRef = useRef(null);
+  const overlayRef = useRef(null);
+  const cardRef = useRef(null);
+  const headerRef = useRef(null);
+  const bodyRef = useRef(null);
+  const footerRef = useRef(null);
+  const gridRef = useRef(null);
+  const titleRef = useRef(null);
+  const formCountRef = useRef(0);
   useSwipeBack(onClose);
   const c = normalizeChart(chart);
+  formCountRef.current = c.form.length;
   const title = (song && song.title) || t("chart.popupOpen");
+  const [fit, setFit] = useState({
+    step: 0, cols: 1, scroll: false, bodyH: 0, fill: true, cueOwnLine: true, factMode: "cards",
+  });
 
   useEffect(() => {
     const onKey = (e) => {
@@ -68,9 +116,111 @@ export function ChartPopup({ song, chart, onClose }) {
   const bpm = song && song.bpm > 0 ? song.bpm + " BPM" : "";
   const artist = song && song.artist ? song.artist : "";
   const sub = [artist, bpm].filter(Boolean).join("  ·  ");
+  const fitKey = [
+    lang, title, sub, c.meter, c.feel, c.countIn, c.open, c.ending,
+    c.form.map(b => b.id + ":" + (b.bars || "") + ":" + b.cue).join("|"),
+  ].join("\n");
+
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    const card = cardRef.current;
+    const body = bodyRef.current;
+    if (!overlay || !card || !body) return;
+    let alive = true;
+    let running = false;
+    const nodes = () => ({
+      card,
+      grid: gridRef.current,
+      title: titleRef.current,
+    });
+
+    const stretch = () => {
+      card.style.flex = "1 1 auto";
+      card.style.height = "100%";
+      card.style.maxHeight = "100%";
+    };
+    const setWidth = (cols) => {
+      card.style.width = cols === 2 ? "100%" : "min(720px, 100%)";
+    };
+
+    const measure = () => {
+      if (!alive || running) return;
+      running = true;
+      try {
+        stretch();
+        setWidth(2);
+        if (card.clientWidth < 80 || overlay.clientHeight < 80) return;
+        const formCount = formCountRef.current;
+        const wide = chartFitWide(card.clientWidth, formCount);
+        const chosen = pickChartFit({
+          wide,
+          fitsAt(step, layout) {
+            setWidth(layout.cols);
+            stretch();
+            // Narrow fact cards wrap "Straight" and "4 clicks" in half.
+            // On a phone those steps use the one-line fact row instead.
+            if (layout.factMode === "cards" && chartFitMetrics(step).factMin < 124 && card.clientWidth < CHART_FIT_TWO_COL_MIN) {
+              return false;
+            }
+            applyChartFit(nodes(), step, layout, formCount);
+            const bodyH = pinFormPane(card, headerRef.current, footerRef.current, body);
+            body.style.overflowY = "hidden";
+            return bodyH > 0 && body.scrollHeight <= body.clientHeight;
+          },
+        });
+        setWidth(chosen.cols);
+        stretch();
+        applyChartFit(nodes(), chosen.step, chosen, formCount);
+        const budget = pinFormPane(card, headerRef.current, footerRef.current, body);
+        const needed = body.scrollHeight;
+        const fill = chosen.scroll || needed >= budget - 1;
+        const bodyH = fill ? budget : needed;
+        if (!fill) {
+          body.style.height = bodyH + "px";
+          card.style.flex = "0 0 auto";
+          card.style.height = "auto";
+        }
+        body.style.overflowY = chosen.scroll ? "auto" : "hidden";
+        const next = {
+          step: chosen.step,
+          cols: chosen.cols,
+          scroll: chosen.scroll,
+          bodyH,
+          fill,
+          cueOwnLine: chosen.cueOwnLine,
+          factMode: chosen.factMode,
+        };
+        setFit(prev => (
+          prev.step === next.step && prev.cols === next.cols && prev.scroll === next.scroll
+            && prev.bodyH === next.bodyH && prev.fill === next.fill
+            && prev.cueOwnLine === next.cueOwnLine && prev.factMode === next.factMode
+            ? prev
+            : next
+        ));
+      } finally {
+        running = false;
+      }
+    };
+
+    measure();
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(overlay);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { if (alive) measure(); });
+    }
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
+  }, [fitKey]);
+
+  const metrics = chartFitMetrics(fit.step);
+  const paneH = fit.bodyH > 0;
+  const fitVars = chartFitVars(fit.step, fit);
 
   return (
     <div
+      ref={overlayRef}
       data-chart-popup="1"
       role="dialog"
       aria-modal="true"
@@ -78,36 +228,78 @@ export function ChartPopup({ song, chart, onClose }) {
       onClick={onClose}
       style={{
         position: "fixed",
-        inset: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        height: "100vh",
+        maxHeight: "100dvh",
         zIndex: 1400,
         background: "rgba(0,0,0,0.72)",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))",
+        flexDirection: "column",
         boxSizing: "border-box",
+        overflow: "hidden",
+        paddingTop: "max(8px, env(safe-area-inset-top))",
+        paddingRight: "max(8px, env(safe-area-inset-right))",
+        paddingBottom: "max(8px, env(safe-area-inset-bottom))",
+        paddingLeft: "max(8px, env(safe-area-inset-left))",
       }}
     >
       <div
+        ref={cardRef}
+        data-chart-sheet="1"
+        data-chart-fit={fit.step}
+        data-chart-cols={fit.cols}
+        data-chart-scroll={fit.scroll ? "1" : "0"}
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "min(720px, 100%)",
+          ...fitVars,
+          flex: fit.fill ? "1 1 auto" : "0 0 auto",
+          height: fit.fill ? "100%" : "auto",
           maxHeight: "100%",
+          minHeight: 0,
+          minWidth: 0,
+          width: fit.cols === 2 ? "100%" : "min(720px, 100%)",
+          alignSelf: "center",
+          marginTop: fit.fill ? 0 : "auto",
+          marginBottom: fit.fill ? 0 : "auto",
+          boxSizing: "border-box",
           background: C.bgCard,
           color: C.white,
           border: "1px solid " + C.tealBorder,
-          borderRadius: 18,
+          borderRadius: 16,
           boxShadow: "0 24px 70px rgba(0,0,0,0.45)",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
         }}
       >
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "16px 16px 10px", flexShrink: 0 }}>
+        <div ref={headerRef} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "var(--c-header-pad)", flexShrink: 0, boxSizing: "border-box" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ color: C.teal, fontSize: 12, fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase" }}>{t("chart.popupOpen")}</div>
-            <div style={{ color: C.white, fontFamily: "'Raleway',sans-serif", fontWeight: 800, fontSize: "clamp(26px, 4vw, 40px)", lineHeight: 1.12, letterSpacing: "-0.02em", marginTop: 4, overflowWrap: "anywhere" }}>{title}</div>
-            {sub ? <div style={{ color: C.gray, fontSize: 16, marginTop: 6, fontWeight: 700 }}>{artist}{artist && bpm ? "  ·  " : ""}{bpm ? <span style={{ color: C.teal, fontFamily: "'Space Mono',monospace" }}>{bpm}</span> : null}</div> : null}
+            <div style={{ display: "var(--c-eyebrow-display)", color: C.teal, fontSize: "var(--c-eyebrow)", fontWeight: 800, letterSpacing: "0.14em", textTransform: "uppercase", lineHeight: 1.1 }}>{t("chart.popupOpen")}</div>
+            <div
+              ref={titleRef}
+              data-chart-title="1"
+              style={{
+                color: C.white,
+                fontFamily: "'Raleway',sans-serif",
+                fontWeight: 800,
+                fontSize: "var(--c-title)",
+                lineHeight: 1.1,
+                letterSpacing: "-0.02em",
+                marginTop: 2,
+                overflowWrap: "anywhere",
+                display: "-webkit-box",
+                WebkitLineClamp: metrics.titleLines,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >{title}</div>
+            {sub ? (
+              <div style={{ color: C.gray, fontSize: "var(--c-sub)", marginTop: 2, fontWeight: 700, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {artist}{artist && bpm ? "  ·  " : ""}{bpm ? <span style={{ color: C.teal, fontFamily: "'Space Mono',monospace" }}>{bpm}</span> : null}
+              </div>
+            ) : null}
           </div>
           <button
             ref={closeRef}
@@ -119,43 +311,96 @@ export function ChartPopup({ song, chart, onClose }) {
               flexShrink: 0,
               minWidth: 44,
               minHeight: 44,
-              padding: "10px 14px",
+              padding: "0 var(--c-close-pad)",
               borderRadius: 10,
               border: "1px solid " + C.tealBorder,
               background: C.tealDim,
               color: C.teal,
               fontWeight: 800,
-              fontSize: 16,
+              fontSize: "var(--c-close-font)",
               cursor: "pointer",
               fontFamily: "inherit",
               whiteSpace: "nowrap",
             }}
           >{t("common.close")}</button>
         </div>
-        <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", flex: "1 1 auto", minHeight: 0, padding: "4px 16px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div
+          ref={bodyRef}
+          data-chart-body="1"
+          style={{
+            overflowX: "hidden",
+            overflowY: fit.scroll ? "auto" : "hidden",
+            WebkitOverflowScrolling: "touch",
+            overscrollBehavior: "contain",
+            flex: paneH ? "0 0 auto" : "1 1 auto",
+            height: paneH ? fit.bodyH + "px" : undefined,
+            minHeight: 0,
+            boxSizing: "border-box",
+            padding: "var(--c-body-pad)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--c-body-gap)",
+          }}
+        >
           {facts.length > 0 && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 }}>
+            <div style={{
+              display: "var(--c-cards)",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, var(--c-fact-min)), 1fr))",
+              gap: "var(--c-fact-gap)",
+              flexShrink: 0,
+            }}>
               {facts.map((f) => <Fact key={f.k} label={f.k} value={f.v} />)}
             </div>
           )}
+          {facts.length > 0 && (
+            <div style={{
+              display: "var(--c-line)",
+              flexWrap: "wrap",
+              alignItems: "baseline",
+              gap: "2px 10px",
+              flexShrink: 0,
+              color: C.white,
+              fontWeight: 800,
+              lineHeight: 1.2,
+              fontSize: "var(--c-fact-value)",
+            }}>
+              {facts.map((f) => (
+                <span key={f.k} style={{ display: "inline-flex", gap: 5, alignItems: "baseline", whiteSpace: "nowrap" }}>
+                  <span style={{ color: C.teal, fontSize: "var(--c-fact-label)", letterSpacing: "0.08em", textTransform: "uppercase" }}>{f.k}</span>
+                  <span style={{ fontFamily: "'Space Mono',monospace", overflowWrap: "anywhere" }}>{f.v}</span>
+                </span>
+              ))}
+            </div>
+          )}
           {c.form.length > 0 && (
-            <div>
-              <div style={{ color: C.grayDim, fontSize: 11, fontWeight: 800, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: 8 }}>{t("chart.form")}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ flexShrink: 0, minWidth: 0 }}>
+              <div style={{
+                display: "var(--c-form-label-display)",
+                color: C.grayDim,
+                fontSize: "var(--c-form-label)",
+                fontWeight: 800,
+                letterSpacing: "0.12em",
+                textTransform: "uppercase",
+                marginBottom: "var(--c-form-mb)",
+                lineHeight: 1.1,
+              }}>{t("chart.form")}</div>
+              <div ref={gridRef} data-chart-form="1" style={chartFormGridStyle(fit.cols, c.form.length)}>
                 {c.form.map((b, i) => (
-                  <div key={i} style={{
+                  <div key={i} data-chart-part="1" style={{
                     display: "flex",
-                    gap: 12,
+                    gap: "var(--c-row-gap)",
                     alignItems: "baseline",
-                    padding: "12px 14px",
-                    borderRadius: 10,
+                    padding: "var(--c-row-pad)",
+                    borderRadius: "var(--c-row-radius)",
                     background: C.bg,
                     border: "1px solid " + C.tealBorder,
+                    minWidth: 0,
+                    boxSizing: "border-box",
                   }}>
-                    <div style={{ color: C.teal, fontFamily: "'Space Mono',monospace", fontWeight: 800, fontSize: 26, lineHeight: 1, minWidth: 72, flexShrink: 0 }}>{b.id}{b.bars || ""}</div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ color: C.white, fontWeight: 800, fontSize: 18, lineHeight: 1.25 }}>{sectionLabel(b.id)}</div>
-                      {b.cue ? <div style={{ color: C.gray, fontSize: 16, lineHeight: 1.35, marginTop: 3, overflowWrap: "anywhere" }}>{b.cue}</div> : null}
+                    <div data-chart-id="1" style={{ color: C.teal, fontFamily: "'Space Mono',monospace", fontWeight: 800, fontSize: "var(--c-id)", lineHeight: 1, minWidth: "var(--c-id-min)", flexShrink: 0, whiteSpace: "nowrap" }}>{b.id}{b.bars || ""}</div>
+                    <div style={{ minWidth: 0, flex: "1 1 auto", display: "flex", flexWrap: "wrap", columnGap: "0.4em", alignItems: "baseline" }}>
+                      <div data-chart-name="1" style={{ color: C.white, fontWeight: 800, fontSize: "var(--c-name)", lineHeight: 1.2 }}>{sectionLabel(b.id)}</div>
+                      {b.cue ? <div data-chart-cue="1" style={{ color: C.gray, fontSize: "var(--c-cue)", lineHeight: 1.25, marginTop: "var(--c-cue-mt)", flex: "var(--c-cue-flex)", minWidth: 0, overflowWrap: "anywhere" }}>{b.cue}</div> : null}
                     </div>
                   </div>
                 ))}
@@ -163,11 +408,11 @@ export function ChartPopup({ song, chart, onClose }) {
             </div>
           )}
           {c.ending ? (
-            <div style={{ color: C.white, fontSize: 18, fontWeight: 700, lineHeight: 1.4, padding: "4px 2px 8px" }}>{t("chart.endPrefix", { text: c.ending })}</div>
+            <div style={{ color: C.white, fontSize: "var(--c-ending)", fontWeight: 800, lineHeight: 1.25, flexShrink: 0 }}>{t("chart.endPrefix", { text: c.ending })}</div>
           ) : null}
         </div>
-        <div style={{ padding: "0 16px 16px", flexShrink: 0 }}>
-          <Btn full onClick={onClose}>{t("common.close")}</Btn>
+        <div ref={footerRef} style={{ padding: "var(--c-footer-pad)", flexShrink: 0, boxSizing: "border-box" }}>
+          <Btn full onClick={onClose} style={{ padding: "var(--c-btn-pad)", fontSize: "var(--c-btn-font)", minHeight: 36, borderRadius: 8 }}>{t("common.close")}</Btn>
         </div>
       </div>
     </div>
