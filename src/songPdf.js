@@ -1,6 +1,6 @@
 import { getBandLogo, getLogo, setDrummerName } from "./core";
 import { chartPrintText, hasChart, songChart, songNotes } from "./chart";
-import { formatLongDate, translate } from "./i18n.js";
+import { formatLongDate, setLabel, translate } from "./i18n.js";
 
 function esc(s) {
   return String(s == null ? "" : s)
@@ -13,9 +13,11 @@ function nl(s) {
   return esc(s).replace(/\n/g, "<br>");
 }
 
-function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, lang) {
+function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options) {
+  const lang = options && typeof options.lang === "string" ? options.lang : "de";
   const code = lang === "en" ? "en" : "de";
   const tr = (key, vars) => translate(code, key, vars);
+  const showDrummer = !(options && options.showDrummer === false);
   const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
   const regularSets = ["Set 1", "Set 2", "Set 3"].filter(s => ps.some(p => p.set_name === s));
   const zugaben = ps.filter(p => p.set_name === "Zugaben").sort((a, b) => a.position - b.position);
@@ -39,7 +41,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
       + "<div class='chart'>" + (hasChart(chart) ? esc(chartPrintText(chart, code)) : "") + "</div>"
       + "<div class='notes'>" + (notes ? nl(notes) : "") + "</div>"
       + "<div class='lyrics'>" + (s.lyrics ? nl(s.lyrics) : "") + "</div>"
-      + "<div class='drummer'>" + esc(setDrummerName(setDrummers, playlist.id, p.set_name) || s.drummer || "") + "</div>"
+      + (showDrummer ? "<div class='drummer'>" + esc(setDrummerName(setDrummers, playlist.id, p.set_name) || s.drummer || "") + "</div>" : "")
       + "</div>";
   }
 
@@ -50,7 +52,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
     const isLast = si === regularSets.length - 1;
     const zugDrum = setDrummerName(setDrummers, playlist.id, "Zugaben");
     const extra = (isLast && zugaben.length)
-      ? "<div class='zusep'>" + tr("set.encoreMark") + (zugDrum ? " · " + esc(zugDrum) : "") + " ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
+      ? "<div class='zusep'>" + tr("set.encoreMark") + (showDrummer && zugDrum ? " · " + esc(zugDrum) : "") + " ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
       : "";
     const n = items.length + (isLast ? zugaben.length : 0);
     pages += "<section class='page" + (isLast ? "" : " brk") + "' data-count='" + n + "'>"
@@ -65,7 +67,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
       +   "<div class='hinfo'>" + esc(playlist.name) + " · " + date + "</div></div>"
       + "</header>"
       + "<div class='seal'></div>"
-      + "<div class='settitle'>" + esc(set) + (setDrum ? " · " + esc(setDrum) : "") + " <span class='setcount'>" + esc(tr("pdf.songs", { n: items.length })) + "</span></div>"
+      + "<div class='settitle'>" + esc(setLabel(set, code)) + (showDrummer && setDrum ? " · " + esc(setDrum) : "") + " <span class='setcount'>" + esc(tr("pdf.songs", { n: items.length })) + "</span></div>"
       + "<div class='songs'>"
       + items.map((p, i) => songRow(p, i)).join("")
       + extra
@@ -149,7 +151,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
     +   "<button class='chip' data-k='notes'>" + esc(tr("pdf.notes")) + "</button>"
     +   "<button class='chip' data-k='lyrics'>" + esc(tr("pdf.lyrics")) + "</button>"
     +   "<button class='chip' data-k='click'>" + esc(tr("pdf.click")) + "</button>"
-    +   "<button class='chip' data-k='drummer'>" + esc(tr("pdf.drummer")) + "</button><button class='chip' data-k='chart'>" + esc(tr("pdf.chart")) + "</button>"
+    +   (showDrummer ? "<button class='chip' data-k='drummer'>" + esc(tr("pdf.drummer")) + "</button>" : "") + "<button class='chip' data-k='chart'>" + esc(tr("pdf.chart")) + "</button>"
     +   "<div class='act'><button onclick='window.print()'>" + esc(tr("pdf.print")) + "</button>"
     +   "<button class='ghost' onclick='window.close()'>" + esc(tr("pdf.close")) + "</button></div>"
     + "</div>"
@@ -164,7 +166,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
             notes: !!seedPrefs.notes,
             lyrics: !!seedPrefs.lyrics,
             click: !!seedPrefs.click,
-            drummer: !!seedPrefs.drummer,
+            drummer: showDrummer && !!seedPrefs.drummer,
             chart: !!seedPrefs.chart,
           }) + ");}catch(e){}"
         : "")

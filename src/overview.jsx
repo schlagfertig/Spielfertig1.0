@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { SETS, fmtDuration, setDrummerName } from "./core";
+import { multiDrummerUi } from "./native";
 import { songDuration, songNotes } from "./chart";
 import { useIsNarrow } from "./ui";
 import { useWakeLock } from "./wakeLock";
@@ -116,7 +117,8 @@ export function SetlistOverview({ playlist, bandName, gigName, gigDate, songs, s
   useEffect(() => { setMine(notesFor(scope)); setEditId(null); setActive(""); }, [scope]);
 
   const inSet = list.filter((song) => song.set_name === shown).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
-  const setDrum = setDrummerName(setDrummers, playlist && playlist.id, shown);
+  const multiDrummer = multiDrummerUi();
+  const setDrum = multiDrummer ? setDrummerName(setDrummers, playlist && playlist.id, shown) : "";
   const title = (gigName || (playlist && playlist.name) || "Setlist");
   const playlistName = playlist && playlist.name && playlist.name !== title ? playlist.name : "";
   const dateLabel = formatLongDate(gigDate, lang);
@@ -194,7 +196,7 @@ export function SetlistOverview({ playlist, bandName, gigName, gigDate, songs, s
             const note = String(songNotes(song) || "").trim();
             const personal = mine[id] || "";
             const editing = editId === id;
-            const rowDrum = setDrum ? "" : String(song.drummer || "").trim();
+            const rowDrum = !multiDrummer || setDrum ? "" : String(song.drummer || "").trim();
             return (
               <div key={song.ps_id || id} style={{ borderBottom: "1px solid " + LINE, background: editing ? "#1c2226" : "transparent" }}>
                 <button type="button" className="ov-row" onClick={() => openNote(song)} aria-label={t("overview.noteAria", { title: song.title || t("overview.songFallback") })} style={{

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { C, SETS, sb, fmtDuration, setDrummerName } from "./core";
+import { multiDrummerUi } from "./native";
 import { useIsNarrow, useOffline, useSwipeBack, HeadToggle, Btn, Field, Modal } from "./ui";
 import { GigDock } from "./gigDock";
 import { GigNowCard } from "./gigNow";
@@ -250,6 +251,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const pedalRef = useRef({ nextSong: null, prevSong: null, selectSong: () => {} });
   const screenOn = useWakeLock(true);
   const offline = useOffline();
+  const multiDrummer = multiDrummerUi();
 
   useEffect(() => {
     try { sessionStorage.setItem(skipStorageKey(playlist.id), JSON.stringify(skipped)); } catch (_) {}
@@ -432,7 +434,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
             const n = setCounts[set] || 0;
             const isLast = set === lastRegular && encoreCount > 0;
             const dur = setDurations && setDurations[set] ? " · " + fmtDuration(setDurations[set]) : "";
-            const drum = setDrummerName(setDrummers, playlist.id, set);
+            const drum = multiDrummer ? setDrummerName(setDrummers, playlist.id, set) : "";
             const head = drum ? `${set} · ${drum}` : set;
             const label = isLast ? `${head} (${n}+${encoreCount}${dur})` : `${head} (${n}${dur})`;
             return (
@@ -449,7 +451,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
         {showExtra && (
           <div style={{ padding: narrow ? "8px 12px 10px" : "8px 16px 10px", background: "#161a1d", borderBottom: "1px solid #151515" }}>
             <div style={{ color: C.grayDim, fontSize: 9, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 6 }}>{t("common.display")}</div>
-            <ViewPrefBar prefs={prefs} toggle={togglePref} />
+            <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
           </div>
         )}
       </div>
@@ -501,7 +503,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                   fontSize: 18,
                   letterSpacing: "0.14em",
                   textAlign: "center"
-                }}>{t("set.encoreMark")}{setDrummerName(setDrummers, playlist.id, "Zugaben") ? " · " + setDrummerName(setDrummers, playlist.id, "Zugaben") : ""} ●</div>
+                }}>{t("set.encoreMark")}{multiDrummer && setDrummerName(setDrummers, playlist.id, "Zugaben") ? " · " + setDrummerName(setDrummers, playlist.id, "Zugaben") : ""} ●</div>
               )}
               {isCurrent ? (
                 <GigNowCard

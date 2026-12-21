@@ -44,14 +44,14 @@ function PrefChip({ on, label, onClick }) {
   );
 }
 
-function ViewPrefBar({ prefs, toggle }) {
+function ViewPrefBar({ prefs, toggle, showDrummer = true }) {
   const { t } = useI18n();
   return (
     <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
       <PrefChip on={prefs.notes}   label={t("prefs.notes")} onClick={()=>toggle("notes")} />
       <PrefChip on={prefs.lyrics}  label={t("prefs.lyrics")}  onClick={()=>toggle("lyrics")} />
       <PrefChip on={prefs.click}   label={t("prefs.click")}    onClick={()=>toggle("click")} />
-      <PrefChip on={prefs.drummer} label={t("prefs.drummer")} onClick={()=>toggle("drummer")} />
+      {showDrummer && <PrefChip on={prefs.drummer} label={t("prefs.drummer")} onClick={()=>toggle("drummer")} />}
       <PrefChip on={prefs.chart}   label={t("prefs.chart")}    onClick={()=>toggle("chart")} />
     </div>
   );
