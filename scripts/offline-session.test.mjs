@@ -237,7 +237,7 @@ async function run() {
   const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
   const editorSrc = readFileSync(new URL("../src/playlistEditor.jsx", import.meta.url), "utf8");
   const swSrc = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert(appSrc.includes("zuletzt geladenen Stand"), "offline hint is German");
+  assert(appSrc.includes('t("offline.bar")'), "offline hint is translated");
   assert(appSrc.includes('addEventListener("online"') && appSrc.includes('addEventListener("offline"'), "hint follows online and offline events");
   assert(appSrc.includes("playlist_set_drummers"), "loadAll fetches drummers per set");
   assert(appSrc.includes("drums:_drums"), "cache stores drummers per set");
@@ -245,7 +245,8 @@ async function run() {
   assert(appSrc.includes("pls:_pl") && appSrc.includes("ps:_ps"), "cache stores setlists and set order");
   assert(!appSrc.includes('removeItem("sf_cache")'), "a failed load does not delete the cache");
   assert(editorSrc.includes("cachedSetDrummers"), "stage mode can read cached set drummers");
-  assert(swSrc.includes("spielfertig-v105"), "service worker cache is v105");
+  assert(swSrc.includes("spielfertig-v106"), "service worker cache is v106");
+  assert(!swSrc.includes("spielfertig-v105"), "service worker does not reuse v105");
   assert(!swSrc.includes("spielfertig-v104"), "service worker does not reuse v104");
   assert(!swSrc.includes("spielfertig-v103"), "service worker does not reuse v103");
   assert(!swSrc.includes("spielfertig-v102"), "service worker does not reuse v102");

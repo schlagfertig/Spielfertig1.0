@@ -5,8 +5,10 @@ import { SongDatabase } from "./songs";
 import { SetlistManager } from "./setlist";
 import { MemberManager } from "./members";
 import { capsFor } from "./roles";
+import { LangToggle, useI18n } from "./i18n.jsx";
 
 function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState(startGig ? "setlist" : (initialTab === "members" ? "members" : "songs"));
   useSwipeBack(onBack);
   const narrow = useIsNarrow();
@@ -36,14 +38,15 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, 
     <div style={{ minHeight:"100vh", background:C.bg, overflowX: wideEditor ? "visible" : "hidden", paddingTop: offline ? 34 : 0 }}>
       <header ref={headRef} style={{ borderBottom:"1px solid #111", background:"rgba(0,0,0,.97)", backdropFilter:"blur(12px)", position:"sticky", top: offline ? 34 : 0, zIndex:50 }}>
         <div style={{ maxWidth:shellMax, margin:"0 auto", padding: narrow ? "8px 12px 0 12px" : "8px 16px 0", display:"flex", alignItems:"center", gap:8 }}>
-          <Btn variant="outline" size="md" onClick={onBack} style={{fontSize: narrow?18:20, padding: narrow?"6px 10px":"6px 18px", flexShrink:0}}>{narrow ? "←" : "← Zurück"}</Btn>
+          <Btn variant="outline" size="md" onClick={onBack} style={{fontSize: narrow?18:20, padding: narrow?"6px 10px":"6px 18px", flexShrink:0}}>{narrow ? "←" : t("common.back")}</Btn>
           {narrow && !showBrand && (
             <div style={{ flex:1, minWidth:0, color:C.white, fontFamily:"'Bebas Neue',cursive", fontSize:18, letterSpacing:"0.06em", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
               {band.name}
             </div>
           )}
           <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:8, flexShrink:0 }}>
-            <button type="button" onClick={toggleTheme} title="Hell/Dunkel umschalten"
+            <LangToggle/>
+            <button type="button" onClick={toggleTheme} title={t("common.theme")}
               style={{ width:36, height:36, borderRadius:"50%", background:"rgba(92,200,184,0.12)", border:"1px solid rgba(255,255,255,0.22)", color:C.teal, fontSize:16, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
               {theme==="dark" ? "☀️" : "🌙"}
             </button>
@@ -58,7 +61,7 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, 
           </div>
         )}
         <div style={{ maxWidth:shellMax, margin:"0 auto", padding: showBrand ? "0 16px 10px" : "8px 12px 10px", display:"flex", gap:6 }}>
-            {[{key:"songs",label:"🎶 Songs"},{key:"setlist",label:"📋 Setlist"},{key:"members",label:"👥 Team"}].map(({key,label})=>(
+            {[{key:"songs",label:t("nav.songs")},{key:"setlist",label:t("nav.setlist")},{key:"members",label:t("nav.team")}].map(({key,label})=>(
             <button key={key} onClick={()=>setTab(key)} style={{ flex:1, background:tab===key?C.teal:"transparent", color:tab===key?"#000":C.gray, border:`1px solid ${tab===key?C.teal:"#222"}`, borderRadius:4, padding:"8px 0", fontSize:12, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase", cursor:"pointer", fontFamily:"inherit" }}>{label}</button>
             ))}
         </div>

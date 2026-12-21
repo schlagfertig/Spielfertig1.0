@@ -1,19 +1,13 @@
+import { formatLongDate, setLabel } from "./i18n.js";
+
 const REGULAR_SETS = ["Set 1", "Set 2", "Set 3"];
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 function clean(value) {
   return String(value == null ? "" : value).replace(/\s+/g, " ").trim();
 }
 
-function formatGigDate(iso) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
-  if (!match) return "";
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const dt = new Date(year, month - 1, day);
-  if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) return "";
-  return String(day).padStart(2, "0") + ". " + MONTHS[month - 1] + " " + year;
+function formatGigDate(iso, lang) {
+  return formatLongDate(iso, lang === "en" ? "en" : "de");
 }
 
 function setHeading(setName) {
@@ -57,6 +51,7 @@ function linesForSet(rows, allSongs, showBpm) {
 }
 
 function formatSetlistText(input) {
+  const lang = input && input.lang === "en" ? "en" : "de";
   const playlist = input && input.playlist;
   if (!playlist || playlist.id == null) return "";
   const ps = (input.playlistSongs || []).filter((row) => row && row.playlist_id === playlist.id);
@@ -65,7 +60,7 @@ function formatSetlistText(input) {
   const title = gigName || playlistName || "Setlist";
   const lines = [title];
   if (playlistName && playlistName !== title) lines.push(playlistName);
-  const date = formatGigDate(input.gig && input.gig.date);
+  const date = formatGigDate(input.gig && input.gig.date, lang);
   if (date) lines.push(date);
 
   const showBpm = !!(input.prefs && input.prefs.click);
@@ -75,7 +70,7 @@ function formatSetlistText(input) {
     if (body.length) groups.push([setHeading(setName), ...body]);
   });
   const encore = linesForSet(ps.filter((row) => row.set_name === "Zugaben"), input.allSongs, showBpm);
-  if (encore.length) groups.push(["Zugaben", ...encore]);
+  if (encore.length) groups.push([setLabel("Zugaben", lang), ...encore]);
 
   if (groups.length) {
     lines.push("");
@@ -131,7 +126,7 @@ function primeSetlistShare() {
 async function deliverSetlistText(text, options = {}) {
   const title = clean(options && options.title) || "Setlist";
   const body = String(text || "");
-  const payload = { title, text: body, dialogTitle: "Setlist teilen" };
+  const payload = { title, text: body, dialogTitle: clean(options && options.dialogTitle) || "Setlist teilen" };
   let native = null;
   if (options && typeof options.nativeShare === "function") native = options.nativeShare;
   else if (isNativePlatform()) {

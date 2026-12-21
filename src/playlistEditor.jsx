@@ -11,6 +11,8 @@ import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { SetlistOverview, joinSetlist } from "./overview";
 import { primeWakeLock } from "./wakeLock";
 import { deliverSetlistText, formatSetlistText, isShareCancel, primeSetlistShare } from "./setlistText";
+import { useI18n } from "./i18n.jsx";
+import { setChip, setLabel } from "./i18n.js";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
 
@@ -23,6 +25,7 @@ function rowsForPlaylist(rows, playlistId) {
 }
 
 function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, onBack, onRefresh, bandName, bandId, canEdit, canManage, show, theme, toggleTheme, startInGig, onWideEditor, gig }) {
+  const { t, lang } = useI18n();
   const [overviewOpen, setOverviewOpen] = useState(false);
   const leaveEditor = useCallback(() => {
     if (overviewOpen) setOverviewOpen(false);
@@ -115,7 +118,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     try {
       await work();
     } catch (e) {
-      if (!(e && e.offline) && show) show((e && e.message) || "hat nicht geklappt", "error");
+      if (!(e && e.offline) && show) show((e && e.message) || t("common.failed"), "error");
     } finally {
       setSaving(false);
     }
@@ -134,7 +137,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       }
       setPicked([]);
       await onRefresh();
-      if (show) show(seen.size + " Songs in " + setName);
+      if (show) show(t("editor.addedMany", { n: seen.size, set: setLabel(setName, lang) }));
     });
   };
   const addToSet = async (song, setName, toPos) => {
@@ -213,11 +216,11 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       wrote = result == null || Array.isArray(result) || (result.playlist_id != null && !result.code);
       if (!wrote) {
         setSetDrummers(previous);
-        if (show) show("Drummer konnte nicht gespeichert werden.", "error");
+        if (show) show(t("editor.drummerFail"), "error");
       }
     } catch (e) {
       setSetDrummers(previous);
-      if (show && !(e && e.offline)) show("Drummer konnte nicht gespeichert werden.", "error");
+      if (show && !(e && e.offline)) show(t("editor.drummerFail"), "error");
     }
     if (wrote) await loadSetDrummers();
     setSaving(false);
@@ -237,7 +240,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       }
       await onRefresh();
       setImportOpen(false);
-      show(importHits.length + " Songs importiert");
+      show(t("editor.imported", { n: importHits.length }));
     });
   };
 
@@ -305,7 +308,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     try {
       if (canManage) await sb.update("playlists", { is_shared: true }, "id=eq." + playlist.id);
     } catch (e) {
-      if (!(e && e.offline) && show) show((e && e.message) || "hat nicht geklappt", "error");
+      if (!(e && e.offline) && show) show((e && e.message) || t("common.failed"), "error");
       return;
     }
     const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
@@ -314,7 +317,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     const packed = encodeShare({ playlist: { ...playlist, is_shared: true }, ps, songs, bandName: bandName || "", setDrummers, gig: gig ? { name: gig.name || "", date: gig.date || "" } : null });
     const url = window.location.origin + "/?share=" + playlist.id + (packed ? "#d=" + encodeURIComponent(packed) : "");
     if (navigator.clipboard&&navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(()=>show("Link kopiert! An Putzerfische senden 🐟")).catch(()=>show(url,"success"));
+      navigator.clipboard.writeText(url).then(()=>show(t("editor.linkCopied"))).catch(()=>show(url,"success"));
     } else { show(url,"success"); }
   };
 
@@ -327,15 +330,17 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       playlistSongs,
       prefs: printPrefs,
       origin: typeof window !== "undefined" ? window.location.origin : "",
+      lang,
     });
     try {
       const mode = await deliverSetlistText(text, {
         title: (gig && gig.name) || (playlist && playlist.name) || "Setlist",
+        dialogTitle: t("editor.shareDialog"),
       });
-      if (mode === "copied" && show) show("Setlist kopiert");
+      if (mode === "copied" && show) show(t("editor.copied"));
     } catch (err) {
       if (isShareCancel(err)) return;
-      if (show) show("Teilen hat nicht geklappt", "error");
+      if (show) show(t("editor.shareFail"), "error");
     }
   };
 
@@ -351,7 +356,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         {(!desktop || chosen) && <div style={{ width:22, height:22, borderRadius:11, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:800, fontFamily:"'Space Mono',monospace", background: chosen?C.teal:"#151515", color: chosen?"#000":C.grayDim }}>{pickAt>=0 ? pickAt+1 : ""}</div>}
         <div style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}><span style={{ color:C.white, fontSize:13 }}>{song.title}</span><span style={{ color:C.grayDim, fontSize:12 }}> · {song.artist}</span></div>
       </div>
-      <div data-nodrag="1" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}><Btn size="sm" onClick={(e)=>{ e.stopPropagation(); addToSet(song, activeSet); }} style={desktop?{ minHeight:36, padding:"0 10px" }:undefined}>＋ {activeSet.replace("Set ","S")}</Btn></div>
+      <div data-nodrag="1" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}><Btn size="sm" onClick={(e)=>{ e.stopPropagation(); addToSet(song, activeSet); }} style={desktop?{ minHeight:36, padding:"0 10px" }:undefined}>＋ {setChip(activeSet, lang)}</Btn></div>
     </div>
     );
   };
@@ -360,7 +365,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     const open = column || poolOpen;
     const pickedBar = picked.length>0 && (
       <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:8, padding:"8px", background:"#161a1d", border:"1px solid "+C.tealBorder, borderRadius:6 }}>
-        <div style={{ color:C.teal, fontSize:11, fontWeight:800, letterSpacing:"0.08em", textTransform:"uppercase" }}>{picked.length} gewählt · Tipp-Reihenfolge</div>
+        <div style={{ color:C.teal, fontSize:11, fontWeight:800, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("editor.picked", { n: picked.length })}</div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:4 }}>
           {picked.map((s,i)=>(
             <button key={s.id} type="button" onClick={()=>togglePick(s)} style={{ background:"#1c2226", border:"1px solid "+C.tealBorder, color:C.white, borderRadius:4, padding:"3px 7px", fontSize:11, cursor:"pointer", fontFamily:"inherit" }}>{i+1}. {s.title}</button>
@@ -368,27 +373,27 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         </div>
         <div style={{ display:"flex", flexWrap:"wrap", gap:5, alignItems:"center" }}>
           {SETS.map(set=>(
-            <Btn key={set} size="sm" disabled={saving} onClick={()=>addManyToSet(picked, set)}>→ {set.replace("Set ","S")}</Btn>
+            <Btn key={set} size="sm" disabled={saving} onClick={()=>addManyToSet(picked, set)}>→ {setChip(set, lang)}</Btn>
           ))}
-          <Btn variant="ghost" size="sm" onClick={()=>setPicked([])}>Leeren</Btn>
+          <Btn variant="ghost" size="sm" onClick={()=>setPicked([])}>{t("editor.clear")}</Btn>
         </div>
       </div>
     );
     const head = (
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, marginBottom: open?8:0 }}>
-        <div style={{ color:C.teal, fontSize:12, fontWeight:800, letterSpacing:"0.1em", textTransform:"uppercase" }}>Songpool <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0 }}>({available.length} frei)</span></div>
-        {!column && <Btn variant="outline" size="sm" onClick={()=>setPoolOpen(o=>!o)}>{poolOpen?"Einklappen":"Aufklappen"}</Btn>}
+        <div style={{ color:C.teal, fontSize:12, fontWeight:800, letterSpacing:"0.1em", textTransform:"uppercase" }}>{t("editor.pool")} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0 }}>{t("editor.free", { n: available.length })}</span></div>
+        {!column && <Btn variant="outline" size="sm" onClick={()=>setPoolOpen(o=>!o)}>{poolOpen ? t("common.collapse") : t("common.expand")}</Btn>}
       </div>
     );
     const tools = (
       <>
-        <Field value={poolSearch} onChange={setPoolSearch} placeholder="Pool durchsuchen…"/>
-        <div style={{ color:C.grayDim, fontSize:11, margin:"6px 0 8px", lineHeight:1.45 }}>{column ? "Am Griff ziehen und im Set ablegen. Tippen sammelt — ＋ legt in " + activeSet.replace("Set ", "S") + "." : (orderEdit ? "Ziehen und auf ein Set legen — oder antippen zum Sammeln." : "Tippe Songs an — Reihenfolge wie du tippst. Dann ein Set wählen.")}</div>
+        <Field value={poolSearch} onChange={setPoolSearch} placeholder={t("editor.poolSearch")}/>
+        <div style={{ color:C.grayDim, fontSize:11, margin:"6px 0 8px", lineHeight:1.45 }}>{column ? t("editor.poolWide", { set: setChip(activeSet, lang) }) : (orderEdit ? t("editor.poolDrag") : t("editor.poolTap"))}</div>
         {pickedBar}
       </>
     );
     const list = available.length===0
-      ? <div style={{ color:C.grayDim, fontSize:12, padding: column ? "4px 12px 12px" : "8px 0" }}>Keine freien Songs{pq?" für diese Suche":" — alle sind schon in der Playlist"}.</div>
+      ? <div style={{ color:C.grayDim, fontSize:12, padding: column ? "4px 12px 12px" : "8px 0" }}>{pq ? t("editor.poolEmptySearch") : t("editor.poolEmpty")}</div>
       : <div style={column
           ? { display:"flex", flexDirection:"column", gap:4, padding:"0 12px 12px" }
           : { display:"flex", flexDirection:"column", gap:4, maxHeight:220, overflowY:"auto" }}>{available.map(poolSongRow)}</div>;
@@ -430,21 +435,21 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           {column ? (
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8 }}>
               <div style={{ minWidth:0 }}>
-                <div style={{ color:C.teal, fontSize:14, fontWeight:800, letterSpacing:"0.14em", textTransform:"uppercase" }}>{set}</div>
-                <div style={{ color:C.grayDim, fontSize:11, marginTop:3, lineHeight:1.35 }}>{list.length} {list.length===1?"Song":"Songs"}{durationLabel}{setDrum ? " · "+setDrum : ""}</div>
+                <div style={{ color:C.teal, fontSize:14, fontWeight:800, letterSpacing:"0.14em", textTransform:"uppercase" }}>{setLabel(set, lang)}</div>
+                <div style={{ color:C.grayDim, fontSize:11, marginTop:3, lineHeight:1.35 }}>{t(list.length===1?"editor.songOne":"editor.songMany", { n: list.length })}{durationLabel}{setDrum ? " · "+setDrum : ""}</div>
               </div>
-              {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0, minHeight:32}}>{addSet===set?"✕":"+ Liste"}</Btn>}
+              {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0, minHeight:32}}>{addSet===set?"✕":t("editor.addList")}</Btn>}
             </div>
           ) : (
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{durationLabel}</span></div>
-            {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0}}>{addSet===set?"✕ Schließen":"+ Liste"}</Btn>}
+            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{setLabel(set, lang)}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {t("editor.songMany", { n: list.length })}{durationLabel}</span></div>
+            {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0}}>{addSet===set?t("editor.closeList"):t("editor.addList")}</Btn>}
           </div>
           )}
           {canEdit && (
             <select
-              aria-label={"Drummer für " + set}
-              title="Drummer für dieses Set. Leer heißt: wie am Song."
+              aria-label={t("editor.drummerFor", { set: setLabel(set, lang) })}
+              title={t("editor.drummerTitle")}
               value={setDrum}
               disabled={saving}
               onChange={e=>saveSetDrummer(set, e.target.value)}
@@ -452,7 +457,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               onClick={e=>e.stopPropagation()}
               style={{ display:"block", width:"100%", boxSizing:"border-box", marginTop:8, background:"#161a1d", color: setDrum ? C.white : C.grayDim, border:"1px solid #2f383d", borderRadius:4, padding:"6px 8px", fontSize:16, lineHeight:1.2, fontFamily:"inherit" }}
             >
-              <option value="">wie Song</option>
+              <option value="">{t("editor.asSong")}</option>
               {drummerChoices.map(name => <option key={name} value={name}>{name}</option>)}
               {setDrum && !drummerChoices.includes(setDrum) ? <option value={setDrum}>{setDrum}</option> : null}
             </select>
@@ -460,7 +465,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         </div>
         {addSet===set&&(
           <div style={{ marginBottom:12, background:"#080808", border:"1px solid #2f383d", borderRadius:4, padding:10 }}>
-            {available.length===0 ? <div style={{ color:C.grayDim, fontSize:12 }}>Keine freien Songs.</div>
+            {available.length===0 ? <div style={{ color:C.grayDim, fontSize:12 }}>{t("editor.poolNone")}</div>
             : <div style={{ display:"flex", flexDirection:"column", gap:4, maxHeight:180, overflowY:"auto" }}>
                 {available.map(song=>(
                   <div key={song.id} onClick={()=>togglePick(song)} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"5px 8px", background: picked.some(s=>s.id===song.id)?"#161a1d":"#1c2226", border:"1px solid "+(picked.some(s=>s.id===song.id)?C.teal:"transparent"), borderRadius:3, cursor:"pointer" }}>
@@ -473,8 +478,8 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
                 ))}
                 {picked.length>0 && (
                   <div style={{ display:"flex", gap:6, marginTop:8 }}>
-                    <Btn size="sm" disabled={saving} onClick={()=>addManyToSet(picked, set)}>{picked.length} in {set} übernehmen</Btn>
-                    <Btn variant="ghost" size="sm" onClick={()=>setPicked([])}>Leeren</Btn>
+                    <Btn size="sm" disabled={saving} onClick={()=>addManyToSet(picked, set)}>{t("editor.takeCount", { n: picked.length, set: setLabel(set, lang) })}</Btn>
+                    <Btn variant="ghost" size="sm" onClick={()=>setPicked([])}>{t("editor.clear")}</Btn>
                   </div>
                 )}
               </div>}
@@ -499,13 +504,13 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
             <div data-drop-end={set} data-len={full.length} style={{ flex:"1 1 auto", minHeight: list.length===0?96:48, marginTop:8, borderRadius:6, border:"1px dashed "+((wideOver && wideOver.gap===full.length) || (list.length===0 && draggingWide) ? C.teal : (list.length===0 ? "#314044" : "transparent")), background: wideOver && wideOver.gap===full.length ? C.tealDim : "transparent", color: (wideOver && wideOver.gap===full.length) || list.length===0 ? C.teal : C.grayDim, display:"flex", flexDirection:"column", alignItems:"stretch", justifyContent:"flex-start", textAlign:"center", gap:4, fontSize:12, lineHeight:1.35, padding: list.length===0 ? "10px 8px" : "4px 2px" }}>
               {wideOver && wideOver.gap===full.length && list.length>0 && <InsertLine />}
               <div style={{ flex:"1 1 auto", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:2 }}>
-                {list.length===0 ? (draggingWide ? "Hier ablegen" : "Leeres Set") : (wideOver && wideOver.gap===full.length ? "Ans Ende" : "")}
-                {list.length===0 && !draggingWide && <span style={{ color:C.grayDim, fontSize:11 }}>Hierher ziehen</span>}
+                {list.length===0 ? (draggingWide ? t("editor.dropHere") : t("editor.emptySet")) : (wideOver && wideOver.gap===full.length ? t("editor.toEnd") : "")}
+                {list.length===0 && !draggingWide && <span style={{ color:C.grayDim, fontSize:11 }}>{t("editor.dragHere")}</span>}
               </div>
             </div>
           </>
         ) : list.length===0 ? (
-          <div data-drop={set+"|1"} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: 1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, 1); }} style={{ textAlign:"center", color:isOverSet?C.teal:C.grayDim, padding:22, fontSize:13, border:"1px dashed "+(isOverSet?C.teal:"#222"), borderRadius:4 }}>{dragId ? "Hier ablegen" : "Leeres Set — aus dem Pool herziehen"}</div>
+          <div data-drop={set+"|1"} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: 1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, 1); }} style={{ textAlign:"center", color:isOverSet?C.teal:C.grayDim, padding:22, fontSize:13, border:"1px dashed "+(isOverSet?C.teal:"#222"), borderRadius:4 }}>{dragId ? t("editor.dropHere") : t("editor.emptyPool")}</div>
         ) : (
           <div style={{ display:"flex", flexDirection:"column", gap:5 }}>
             {list.map((song) => {
@@ -526,10 +531,10 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
   };
   const setChipBar = (
     <div style={{ background:"#161a1d", border:"1px solid "+C.tealBorder, borderRadius:6, padding:"8px 10px", display:"flex", gap:5, flexWrap: desktop ? "wrap" : "nowrap", alignItems:"center", overflowX:"auto", WebkitOverflowScrolling:"touch" }}>
-      <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", flexShrink:0 }}>Sets</div>
+      <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", flexShrink:0 }}>{t("common.sets")}</div>
       {SETS.map(set=>(
         <button key={set} onClick={()=>{ if (!desktop) { const el = document.getElementById("set-block-"+set.replace(/\s+/g,"-")); if (el) el.scrollIntoView({ behavior:"smooth", block:"start" }); } setActiveSet(set); }} style={{ background:activeSet===set?C.teal:"transparent", color:activeSet===set?"#000":C.gray, border:"1px solid "+(activeSet===set?C.teal:"#222"), borderRadius:3, padding: desktop?"8px 14px":"5px 12px", minHeight: desktop?36:undefined, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", cursor:"pointer", fontFamily:"inherit", flexShrink:0 }}>
-          {set} <span style={{ opacity:.7 }}>({setCounts[set]}{setDurations[set] ? " · "+fmtDuration(setDurations[set]) : ""})</span>
+          {setLabel(set, lang)} <span style={{ opacity:.7 }}>({setCounts[set]}{setDurations[set] ? " · "+fmtDuration(setDurations[set]) : ""})</span>
         </button>
       ))}
     </div>
@@ -541,21 +546,21 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     <div data-editor-layout={desktop ? "desktop" : "mobile"} style={{ display:"flex", flexDirection:"column", gap:14, minWidth:0, overflowX: desktop ? "visible" : "hidden" }}>
       <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
         <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
-          <Btn variant="ghost" size="sm" onClick={onBack} style={{ padding:"6px 8px", flexShrink:0 }}>{narrow ? "←" : "← Zurück"}</Btn>
+          <Btn variant="ghost" size="sm" onClick={onBack} style={{ padding:"6px 8px", flexShrink:0 }}>{narrow ? "←" : t("editor.back")}</Btn>
           <div style={{ flex:1, minWidth:0 }}>
             <div style={{ color:C.white, fontWeight:700, fontSize:15, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{playlist.name}</div>
-            <div style={{ color:C.grayDim, fontSize:11 }}>{mySongs.length} Songs{desktop && canEdit ? " · am Griff ziehen" : (orderEdit ? " · Reihenfolge an" : "")}</div>
+            <div style={{ color:C.grayDim, fontSize:11 }}>{t("editor.songCount", { n: mySongs.length })}{desktop && canEdit ? t("editor.dragHint") : (orderEdit ? t("editor.orderOn") : "")}</div>
           </div>
           {saving&&<Spinner/>}
         </div>
         <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-          {canEdit && <ToolTile style={tileStyle} icon="↕" label={orderEdit ? "Fertig" : "Folge"} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
-          {canEdit && <ToolTile style={tileStyle} icon="📥" label="Import" onClick={()=>setImportOpen(true)}/>}
-          <ToolTile style={tileStyle} icon="🖨" label="PDF" onClick={()=>setPrintOpen(true)}/>
-          <ToolTile style={tileStyle} icon="📤" label="Teilen" onClick={shareSetlist}/>
-          <ToolTile style={tileStyle} icon="🔗" label="Link" onClick={sharePl}/>
-          <ToolTile style={tileStyle} icon="☰" label="Übersicht" onClick={()=>setOverviewOpen(true)}/>
-          <ToolTile style={tileStyle} icon="🎸" label="Gig" primary onClick={()=>{ primeWakeLock(); setGigMode(true); }}/>
+          {canEdit && <ToolTile style={tileStyle} icon="↕" label={orderEdit ? t("common.done") : t("editor.order")} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
+          {canEdit && <ToolTile style={tileStyle} icon="📥" label={t("editor.import")} onClick={()=>setImportOpen(true)}/>}
+          <ToolTile style={tileStyle} icon="🖨" label={t("editor.pdf")} onClick={()=>setPrintOpen(true)}/>
+          <ToolTile style={tileStyle} icon="📤" label={t("editor.share")} onClick={shareSetlist}/>
+          <ToolTile style={tileStyle} icon="🔗" label={t("editor.link")} onClick={sharePl}/>
+          <ToolTile style={tileStyle} icon="☰" label={t("editor.overview")} onClick={()=>setOverviewOpen(true)}/>
+          <ToolTile style={tileStyle} icon="🎸" label={t("editor.gig")} primary onClick={()=>{ primeWakeLock(); setGigMode(true); }}/>
         </div>
       </div>
       <SealLine/>
@@ -564,7 +569,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           {renderPool(true)}
           <div style={{ flex:"1 1 auto", minWidth:0, display:"flex", flexDirection:"column", gap:10 }}>
             {setChipBar}
-            <Field value={search} onChange={setSearch} placeholder="In der Playlist suchen…"/>
+            <Field value={search} onChange={setSearch} placeholder={t("editor.search")}/>
             <div style={{ display:"grid", gridTemplateColumns:`repeat(${SETS.length}, minmax(0, 1fr))`, gap:12, alignItems:"stretch", minWidth:0 }}>
               {SETS.map((set) => renderSet(set, true))}
             </div>
@@ -573,7 +578,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       ) : (
         <>
           {setChipBar}
-          <Field value={search} onChange={setSearch} placeholder="In der Playlist suchen…"/>
+          <Field value={search} onChange={setSearch} placeholder={t("editor.search")}/>
           {renderPool(false)}
           {SETS.map((set) => renderSet(set, false))}
         </>
@@ -594,12 +599,12 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
           <div style={{ background:C.bgCard, border:"1px solid "+C.grayDim, borderRadius:8, padding:22, maxWidth:440, width:"100%" }}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-              <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>Setlist drucken</span>
+              <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>{t("editor.printTitle")}</span>
               <Btn variant="ghost" size="sm" onClick={()=>setPrintOpen(false)}>✕</Btn>
             </div>
-            <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>Punkte abwählen = größere Schrift für die Boden-Setlist. Drummer-Farben gibt es auf dem Ausdruck nicht.</div>
+            <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>{t("editor.printBody")}</div>
             <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} />
-            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, printPrefs, setDrummers); setPrintOpen(false); }}>Drucken</Btn>
+            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, printPrefs, setDrummers, lang); setPrintOpen(false); }}>{t("editor.print")}</Btn>
           </div>
         </div>
       )}
@@ -607,27 +612,27 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
           <div style={{ background:C.bgCard, border:"1px solid "+C.grayDim, borderRadius:8, padding:22, maxWidth:640, width:"100%", maxHeight:"90vh", overflowY:"auto" }}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
-              <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>Setlist importieren</span>
+              <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>{t("editor.importTitle")}</span>
               <Btn variant="ghost" size="sm" onClick={()=>setImportOpen(false)}>✕</Btn>
             </div>
-            <div style={{ color:C.grayDim, fontSize:12, marginBottom:10 }}>Text einfügen. SET 1 / SET 2 / SET 3 / ZUGABEN werden erkannt.</div>
-            <Field rows={10} value={importText} onChange={setImportText} placeholder={"SET 1\n1. Titel – Artist"}/>
-            <label style={{ display:"flex", alignItems:"center", gap:8, margin:"10px 0", color:C.gray, fontSize:12 }}><input type="checkbox" checked={importClear} onChange={e=>setImportClear(e.target.checked)} />Bestehende Songs vorher leeren</label>
+            <div style={{ color:C.grayDim, fontSize:12, marginBottom:10 }}>{t("editor.importBody")}</div>
+            <Field rows={10} value={importText} onChange={setImportText} placeholder={t("editor.importPh")}/>
+            <label style={{ display:"flex", alignItems:"center", gap:8, margin:"10px 0", color:C.gray, fontSize:12 }}><input type="checkbox" checked={importClear} onChange={e=>setImportClear(e.target.checked)} />{t("editor.importClear")}</label>
             {matchedImport.length>0 && (
               <div style={{ marginBottom:12 }}>
-                <div style={{ color:C.teal, fontSize:11, fontWeight:700, marginBottom:6 }}>{importHits.length} erkannt · {importMiss.length} ohne Treffer</div>
+                <div style={{ color:C.teal, fontSize:11, fontWeight:700, marginBottom:6 }}>{t("editor.importStats", { hit: importHits.length, miss: importMiss.length })}</div>
                 <div style={{ maxHeight:220, overflowY:"auto", display:"flex", flexDirection:"column", gap:3 }}>
                   {matchedImport.map((row, i)=>(
                     <div key={i} style={{ display:"flex", justifyContent:"space-between", gap:8, fontSize:12, padding:"4px 6px", background:"#080808", borderRadius:3 }}>
-                      <span style={{ color:C.grayDim, minWidth:64 }}>{row.set}</span>
+                      <span style={{ color:C.grayDim, minWidth:64 }}>{setLabel(row.set, lang)}</span>
                       <span style={{ flex:1, color: row.song ? C.white : C.red }}>{row.title}</span>
-                      <span style={{ color: row.song ? C.teal : C.red }}>{row.song ? "→ "+row.song.title : "nicht gefunden"}</span>
+                      <span style={{ color: row.song ? C.teal : C.red }}>{row.song ? "→ "+row.song.title : t("editor.notFound")}</span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-            <Btn full disabled={!importHits.length||saving} onClick={runImport}>{saving ? "Importiere…" : (importHits.length + " Songs übernehmen")}</Btn>
+            <Btn full disabled={!importHits.length||saving} onClick={runImport}>{saving ? t("editor.importing") : t("editor.importGo", { n: importHits.length })}</Btn>
           </div>
         </div>
       )}

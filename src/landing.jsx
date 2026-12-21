@@ -3,18 +3,20 @@ import { C, sb, getBandLogo, bandLogoImgStyle, glassStyle, pageWash, orderBands,
 import { packFromExport, importPackIntoAccount } from "./takeover";
 import { Btn, Field, Badge, Modal, SealLine, Spinner, BrandWordmark, LiveMark, useOffline } from "./ui";
 import { LegalLinks } from "./legal";
+import { LangToggle, useI18n } from "./i18n.jsx";
 
 const BAND_COLORS = [
-  { name:"Teal",   val:"#5cc8b8" },
-  { name:"Rot",    val:"#e05555" },
-  { name:"Gold",   val:"#d4a843" },
-  { name:"Violett",val:"#9b7ede" },
-  { name:"Blau",   val:"#5b9bd5" },
-  { name:"Grün",   val:"#6bbf6b" },
+  { name:"Teal", key:"color.teal", val:"#5cc8b8" },
+  { name:"Rot", key:"color.red", val:"#e05555" },
+  { name:"Gold", key:"color.gold", val:"#d4a843" },
+  { name:"Violett", key:"color.violet", val:"#9b7ede" },
+  { name:"Blau", key:"color.blue", val:"#5b9bd5" },
+  { name:"Grün", key:"color.green", val:"#6bbf6b" },
 ];
 const BAND_EMOJIS = ["🎸","🥁","🎤","🎹","🎺","🎻","🎷","🎵","🎶","⭐","🔥","🌊"];
 
 function AddBandModal({ user, onClose, onRefresh, show }) {
+  const { t } = useI18n();
   const [name, setName]     = useState("");
   const [color, setColor]   = useState(BAND_COLORS[0].val);
   const [emoji, setEmoji]   = useState(BAND_EMOJIS[0]);
@@ -32,23 +34,23 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
         user_id: user.id,
       });
       await onRefresh();
-      show("Band erstellt!");
+      show(t("band.created"));
       onClose();
     } catch(e) {
-      show(e && e.offline ? e.message : ("Fehler: " + (e && e.message ? e.message : "")), "error");
+      show(e && e.offline ? e.message : t("common.errorPrefix", { detail: e && e.message ? e.message : "" }), "error");
       setSaving(false);
     }
   };
 
   return (
-    <Modal title="Neue Band" onClose={onClose}>
+    <Modal title={t("band.new")} onClose={onClose}>
       <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-        <Field value={name} onChange={setName} placeholder="Band-Name"/>
+        <Field value={name} onChange={setName} placeholder={t("band.name")}/>
         <div>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>Farbe</div>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>{t("band.color")}</div>
           <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
             {BAND_COLORS.map(c=>(
-              <button key={c.val} onClick={(e)=>{e.stopPropagation();setColor(c.val);}} title={c.name}
+              <button key={c.val} onClick={(e)=>{e.stopPropagation();setColor(c.val);}} title={t(c.key)}
                 style={{ width:34, height:34, borderRadius:"50%", background:c.val, cursor:"pointer",
                   border: color===c.val ? "2px solid #fff" : "2px solid transparent",
                   boxShadow: color===c.val ? "0 0 8px 2px "+c.val : "none" }}/>
@@ -56,7 +58,7 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
           </div>
         </div>
         <div>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>Emoji</div>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>{t("band.emoji")}</div>
           <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
             {BAND_EMOJIS.map(e=>(
               <button key={e} onClick={(ev)=>{ev.stopPropagation();setEmoji(e);}}
@@ -66,10 +68,10 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
           </div>
         </div>
         <div>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>Drummer</div>
-          <Field value={drummers} onChange={setDrummers} placeholder="z.B. Tom, Tobi"/>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>{t("band.drummers")}</div>
+          <Field value={drummers} onChange={setDrummers} placeholder={t("band.drummerHint")}/>
         </div>
-        <Btn full disabled={!name.trim()||saving} onClick={handleSave}>{saving ? <Spinner/> : "Band erstellen"}</Btn>
+        <Btn full disabled={!name.trim()||saving} onClick={handleSave}>{saving ? <Spinner/> : t("band.create")}</Btn>
       </div>
     </Modal>
   );
@@ -129,13 +131,13 @@ function nextGigFor(band, gigs) {
     .filter(g => !isNaN(g.t) && g.t >= today)
     .sort((a, b) => a.t - b.t)[0] || null;
 }
-function relDay(dateStr) {
+function relDay(dateStr, t) {
   const d = new Date(dateStr + "T00:00:00");
   const today = new Date(); today.setHours(0,0,0,0);
   const n = Math.round((d - today) / 86400000);
-  if (n === 0) return "Heute";
-  if (n === 1) return "Morgen";
-  return "in " + n + " Tagen";
+  if (n === 0) return t("bands.today");
+  if (n === 1) return t("bands.tomorrow");
+  return t("bands.inDays", { n });
 }
 function shortDate(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
@@ -144,6 +146,7 @@ function shortDate(dateStr) {
 }
 
 function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect, onOpenNext, onLogout, onLeaveLocal, onDeleteAccount, onRefresh, show, theme, toggleTheme }) {
+  const { t } = useI18n();
   const offline = useOffline();
   const [showAddBand, setShowAddBand] = useState(false);
   const [delBand, setDelBand] = useState(null);
@@ -178,7 +181,7 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
   const runBackup = () => {
     try {
       const chosen = (bands||[]).filter(b => backupIds.includes(b.id));
-      if (!chosen.length) { show("Keine Band ausgewählt.", "error"); return; }
+      if (!chosen.length) { show(t("backup.noneSelected"), "error"); return; }
       const payload = {
         exported_at: new Date().toISOString(),
         version: 1,
@@ -188,9 +191,9 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
       setBackupText(json);
       setShowBackupPick(false);
       const ok = downloadJSON("schlagfertig-live-" + todayStamp() + ".json", json);
-      show(ok ? "Backup-Datei gespeichert (" + chosen.length + ")." : "Datei konnte nicht gespeichert werden.");
+      show(ok ? t("backup.savedCount", { n: chosen.length }) : t("backup.saveFailed"));
     } catch(err) {
-      show("Export-Fehler: " + (err&&err.message ? err.message : "unbekannt"));
+      show(t("backup.exportError", { detail: err && err.message ? err.message : t("common.unknown") }));
     }
   };
 
@@ -234,10 +237,10 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
     setOrderEdit(false);
     try {
       const result = await sb.auth.saveBandOrder(ids);
-      if (!result || result.ok === false) setOrderHint("Reihenfolge nur auf diesem Gerät gespeichert.");
+      if (!result || result.ok === false) setOrderHint(t("bands.orderLocal"));
       else setOrderHint("");
     } catch (_) {
-      setOrderHint("Reihenfolge nur auf diesem Gerät gespeichert.");
+      setOrderHint(t("bands.orderLocal"));
     }
     savingOrder.current = false;
   };
@@ -251,11 +254,11 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
         const res = await importPackIntoAccount(sb, pack, user.id);
         if (!res.ok) {
           show(res.leftover && res.leftover.length
-            ? "hat nicht geklappt. ein teil liegt vielleicht noch im konto."
-            : "hat nicht geklappt. es wurde nichts halb gespeichert.", "error");
+            ? t("takeover.partial")
+            : t("takeover.none"), "error");
         } else {
           await onRefresh();
-          show("liegt jetzt in deinem konto.");
+          show(t("backup.inAccount"));
           setShowImport(false);
           setImportText("");
           setShowAccount(false);
@@ -263,15 +266,15 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
       } else {
         const res = sb.importBackup(payload);
         await onRefresh();
-        show("Import fertig: " + res.bands + " Bands, " + res.songs + " Songs.");
+        show(t("backup.imported", { bands: res.bands, songs: res.songs }));
         setShowImport(false);
         setImportText("");
         setShowAccount(false);
       }
     } catch(err) {
       show(accountMode
-        ? ((err && err.message) ? err.message : "die datei konnte nicht gelesen werden")
-        : ("Import-Fehler: " + (err&&err.message ? err.message : "ungültiges Backup")), "error");
+        ? ((err && err.message) ? err.message : t("backup.unreadable"))
+        : t("backup.invalid", { detail: err && err.message ? err.message : t("backup.invalidFallback") }), "error");
     }
     setImporting(false);
   };
@@ -292,7 +295,7 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
     try {
       await onDeleteAccount();
     } catch (_) {
-      setDelError("hat nicht geklappt. dein konto ist noch da.");
+      setDelError(t("account.deleteFailed"));
       setDelBusy(false);
     }
   };
@@ -302,10 +305,10 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
     try {
       await sb.delete("bands", "id=eq." + delBand.id);
       await onRefresh();
-      show("Band gelöscht.");
+      show(t("band.deleted"));
       setDelBand(null);
     } catch (e) {
-      if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+      if (!(e && e.offline)) show((e && e.message) || t("common.failed"), "error");
     }
     setDelSaving(false);
   };
@@ -320,57 +323,58 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
             <div style={{ marginTop:2 }}><LiveMark size={22}/></div>
           </div>
           <div style={{ display:"flex", gap:8, alignItems:"center", flexShrink:0 }}>
-            <button type="button" onClick={toggleTheme} title="Hell/Dunkel umschalten"
+            <LangToggle/>
+            <button type="button" onClick={toggleTheme} title={t("common.theme")}
               style={{ width:36, height:36, borderRadius:"50%", background:"rgba(92,200,184,0.12)", border:"1px solid rgba(255,255,255,0.22)", color:C.teal, fontSize:16, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
               {theme==="dark" ? "☀️" : "🌙"}
             </button>
-            <Btn variant="outline" size="sm" onClick={()=>{setShowAccount(true);setNewPw("");setNewPw2("");setDelStep(0);setDelError("");}}>Konto</Btn>
+            <Btn variant="outline" size="sm" onClick={()=>{setShowAccount(true);setNewPw("");setNewPw2("");setDelStep(0);setDelError("");}}>{t("bands.account")}</Btn>
           </div>
         </div>
       </header>
-      {showAccount&&<Modal title="Konto" onClose={()=>setShowAccount(false)}>
+      {showAccount&&<Modal title={t("bands.account")} onClose={()=>setShowAccount(false)}>
         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-          <div style={{ color:C.grayDim, fontSize:12 }}>Angemeldet als</div>
-          <div style={{ color:C.white, fontSize:14, fontWeight:600, wordBreak:"break-all" }}>{user.email}</div>
+          <div style={{ color:C.grayDim, fontSize:12 }}>{t("account.signedIn")}</div>
+          <div style={{ color:C.white, fontSize:14, fontWeight:600, wordBreak:"break-all" }}>{user && user.id === "local" ? t("account.localName") : user.email}</div>
           <SealLine/>
-          <Btn full variant="outline" onClick={openBackup}>Backup sichern</Btn>
-          <Btn full variant="outline" onClick={()=>{ setShowAccount(false); setShowImport(true); setImportText(""); }}>Backup importieren</Btn>
+          <Btn full variant="outline" onClick={openBackup}>{t("account.backup")}</Btn>
+          <Btn full variant="outline" onClick={()=>{ setShowAccount(false); setShowImport(true); setImportText(""); }}>{t("account.import")}</Btn>
           <SealLine/>
           {user && user.id === "local" ? (
             <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-              <div style={{ color:C.grayDim, fontSize:13, lineHeight:1.5 }}>nur auf diesem gerät. songs und setlists bleiben hier. sichere sie über backup, oder melde dich mit dem konto an.</div>
-              {onLeaveLocal && <Btn full onClick={onLeaveLocal} style={{ textTransform:"none", letterSpacing:"0.01em" }}>mit konto anmelden</Btn>}
+              <div style={{ color:C.grayDim, fontSize:13, lineHeight:1.5 }}>{t("account.localBody")}</div>
+              {onLeaveLocal && <Btn full onClick={onLeaveLocal} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{t("account.signIn")}</Btn>}
             </div>
           ) : (<>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>Passwort ändern</div>
-          <Field value={newPw} onChange={setNewPw} type="password" placeholder="Neues Passwort…"/>
-          <Field value={newPw2} onChange={setNewPw2} type="password" placeholder="Passwort bestätigen…"/>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("account.changePw")}</div>
+          <Field value={newPw} onChange={setNewPw} type="password" placeholder={t("account.newPw")}/>
+          <Field value={newPw2} onChange={setNewPw2} type="password" placeholder={t("account.confirmPw")}/>
           <Btn full disabled={!newPw||newPw.length<6||newPw!==newPw2||pwSaving} onClick={async()=>{
             setPwSaving(true);
             try {
               await sb.auth.updateUser({ password: newPw });
-              show("Passwort geändert!");
+              show(t("account.pwChanged"));
               setShowAccount(false); setNewPw(""); setNewPw2("");
             } catch(err) {
-              show("Fehler: " + (err&&err.message ? err.message : "unbekannt"), "error");
+              show(t("common.errorPrefix", { detail: err && err.message ? err.message : t("common.unknown") }), "error");
             }
             setPwSaving(false);
-          }}>{pwSaving?"Speichere…":"Passwort speichern"}</Btn>
-          {newPw&&newPw.length<6&&<div style={{ color:C.grayDim, fontSize:11 }}>Mindestens 6 Zeichen.</div>}
-          {newPw&&newPw2&&newPw!==newPw2&&<div style={{ color:C.red, fontSize:11 }}>Passwörter stimmen nicht überein.</div>}
+          }}>{pwSaving ? t("common.saving") : t("account.savePw")}</Btn>
+          {newPw&&newPw.length<6&&<div style={{ color:C.grayDim, fontSize:11 }}>{t("account.pwShort")}</div>}
+          {newPw&&newPw2&&newPw!==newPw2&&<div style={{ color:C.red, fontSize:11 }}>{t("account.pwMismatch")}</div>}
           <SealLine/>
-          <div style={{ color:C.grayDim, fontSize:13, lineHeight:1.5 }}>konto löschen nimmt deine bands mit songs und setlists mit. in bands von anderen bist du danach nicht mehr dabei.</div>
-          <Btn full variant="danger" onClick={openDeleteAccount} style={{ textTransform:"none", letterSpacing:"0.01em" }}>konto löschen</Btn>
+          <div style={{ color:C.grayDim, fontSize:13, lineHeight:1.5 }}>{t("account.deleteBody")}</div>
+          <Btn full variant="danger" onClick={openDeleteAccount} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{t("account.delete")}</Btn>
           </>)}
           <SealLine/>
-          <Btn full variant="ghost" onClick={onLogout}>{user && user.id === "local" ? "Lokal" : "Abmelden"}</Btn>
+          <Btn full variant="ghost" onClick={onLogout}>{user && user.id === "local" ? t("account.localLogout") : t("account.logout")}</Btn>
         </div>
       </Modal>}
       <main style={{ flex:1, minHeight:0, overflowY:"auto", WebkitOverflowScrolling:"touch", maxWidth:760, margin:"0 auto", padding:"28px 20px", width:"100%", boxSizing:"border-box" }}>
         <div style={{ marginBottom:20 }}>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", marginBottom:6 }}>Bands</div>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", marginBottom:6 }}>{t("bands.kicker")}</div>
           <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}>
-            <h2 style={{ color:C.white, fontSize:22, fontWeight:800, margin:0, fontFamily:"'Raleway',sans-serif" }}>Welche Band spielst du?</h2>
+            <h2 style={{ color:C.white, fontSize:22, fontWeight:800, margin:0, fontFamily:"'Raleway',sans-serif" }}>{t("bands.which")}</h2>
             {(shownBands.length >= 2 || orderEdit) && (
               <button type="button" onClick={() => orderEdit ? finishOrder() : startOrderEdit()}
                 style={{
@@ -387,7 +391,7 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                   letterSpacing: "0.01em",
                   flexShrink: 0,
                 }}>
-                {orderEdit ? "Fertig" : "Reihenfolge ändern"}
+                {orderEdit ? t("common.done") : t("bands.reorder")}
               </button>
             )}
           </div>
@@ -436,16 +440,16 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                       {band.name}
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                      <span style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.08em", textTransform:"uppercase" }}>Songs & Setlist</span>
-                      <Badge color={band.color || C.teal}>{count} Songs</Badge>
+                      <span style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("bands.songsSetlist")}</span>
+                      <Badge color={band.color || C.teal}>{t("bands.songCount", { n: count })}</Badge>
                     </div>
                     {orderEdit && (
                       <div style={{ display:"flex", gap:8, marginTop:12 }}>
                         {index > 0 && (
-                          <button type="button" aria-label={band.name + " nach oben"} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, -1); }} style={arrowBtn}>↑</button>
+                          <button type="button" aria-label={t("bands.moveUp", { name: band.name })} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, -1); }} style={arrowBtn}>↑</button>
                         )}
                         {index < shownBands.length - 1 && (
-                          <button type="button" aria-label={band.name + " nach unten"} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, 1); }} style={arrowBtn}>↓</button>
+                          <button type="button" aria-label={t("bands.moveDown", { name: band.name })} onClick={(e)=>{ e.stopPropagation(); moveBand(band.id, 1); }} style={arrowBtn}>↓</button>
                         )}
                       </div>
                     )}
@@ -462,8 +466,8 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                             color:C.white, cursor:"pointer", fontFamily:"inherit",
                             display:"flex", alignItems:"center", gap:8,
                           }}>
-                          <span style={{ color:C.teal, fontWeight:800, fontSize:11, letterSpacing:"0.08em", textTransform:"uppercase", flexShrink:0 }}>{relDay(next.date)}</span>
-                          <span style={{ flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontWeight:700, fontSize:13 }}>{next.name || "Gig"} · {shortDate(next.date)}</span>
+                          <span style={{ color:C.teal, fontWeight:800, fontSize:11, letterSpacing:"0.08em", textTransform:"uppercase", flexShrink:0 }}>{relDay(next.date, t)}</span>
+                          <span style={{ flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontWeight:700, fontSize:13 }}>{next.name || t("bands.gigFallback")} · {shortDate(next.date)}</span>
                           <span style={{ color:C.teal, fontWeight:800, fontSize:12, flexShrink:0 }}>▶</span>
                         </button>
                       );
@@ -493,7 +497,7 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
               onMouseEnter={e=>{e.currentTarget.style.borderColor=C.teal;e.currentTarget.style.transform="translateY(-2px)";}}
               onMouseLeave={e=>{e.currentTarget.style.borderColor="rgba(255,255,255,0.22)";e.currentTarget.style.transform="none";}}>
               <div style={{ fontSize:42, fontWeight:300, lineHeight:1 }}>+</div>
-              <div style={{ fontWeight:800, fontSize:15, letterSpacing:"0.02em" }}>Neue Band anlegen</div>
+              <div style={{ fontWeight:800, fontSize:15, letterSpacing:"0.02em" }}>{t("bands.add")}</div>
             </button>
           </div>
       </main>
@@ -503,17 +507,17 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
       </footer>
       {showAddBand && <AddBandModal user={user} onClose={()=>setShowAddBand(false)} onRefresh={onRefresh} show={show}/>}
       {showBackupPick && (
-        <Modal title="Backup – Bands wählen" onClose={()=>setShowBackupPick(false)}>
+        <Modal title={t("backup.pickTitle")} onClose={()=>setShowBackupPick(false)}>
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
             <div style={{ color:C.grayDim, fontSize:12, lineHeight:1.5 }}>
-              Wähle die Bands, die in die Datei sollen.
+              {t("backup.pickBody")}
             </div>
             <div style={{ display:"flex", gap:8 }}>
-              <Btn size="sm" variant="outline" onClick={()=>setBackupIds((bands||[]).map(b=>b.id))}>Alle</Btn>
-              <Btn size="sm" variant="ghost" onClick={()=>setBackupIds([])}>Keine</Btn>
+              <Btn size="sm" variant="outline" onClick={()=>setBackupIds((bands||[]).map(b=>b.id))}>{t("common.all")}</Btn>
+              <Btn size="sm" variant="ghost" onClick={()=>setBackupIds([])}>{t("common.none")}</Btn>
             </div>
             <div style={{ display:"flex", flexDirection:"column", gap:6, maxHeight:280, overflowY:"auto" }}>
-              {(bands||[]).length===0 && <div style={{ color:C.grayDim, fontSize:13 }}>Noch keine Band.</div>}
+              {(bands||[]).length===0 && <div style={{ color:C.grayDim, fontSize:13 }}>{t("backup.noneYet")}</div>}
               {(bands||[]).map(band => {
                 const on = backupIds.includes(band.id);
                 const count = (songs||[]).filter(s=>s.band_id===band.id).length;
@@ -522,42 +526,40 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
                     style={{ display:"flex", alignItems:"center", gap:10, textAlign:"left", background:on?C.tealDim:"#161a1d", border:"1px solid "+(on?C.tealBorder:"#222"), borderRadius:6, padding:"10px 12px", color:C.white, cursor:"pointer", fontFamily:"inherit" }}>
                     <span style={{ width:18, height:18, borderRadius:4, border:"1px solid "+(on?C.teal:"#444"), background:on?C.teal:"transparent", color:"#000", fontSize:12, fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>{on?"✓":""}</span>
                     <span style={{ flex:1, fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{band.emoji ? band.emoji + " " : ""}{band.name}</span>
-                    <span style={{ color:C.grayDim, fontSize:11, flexShrink:0 }}>{count} Songs</span>
+                    <span style={{ color:C.grayDim, fontSize:11, flexShrink:0 }}>{t("bands.songCount", { n: count })}</span>
                   </button>
                 );
               })}
             </div>
-            <Btn full disabled={!backupIds.length} onClick={runBackup}>Datei speichern ({backupIds.length})</Btn>
+            <Btn full disabled={!backupIds.length} onClick={runBackup}>{t("backup.saveCount", { n: backupIds.length })}</Btn>
           </div>
         </Modal>
       )}
       {backupText!==null && (
-        <Modal title="Backup – Daten sichern" onClose={()=>setBackupText(null)}>
+        <Modal title={t("backup.readyTitle")} onClose={()=>setBackupText(null)}>
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
             <div style={{ color:C.grayDim, fontSize:12, lineHeight:1.5 }}>
-              Die Datei sollte gerade heruntergeladen worden sein. Sonst hier nochmal speichern oder den Text kopieren.
+              {t("backup.readyBody")}
             </div>
             <Btn full onClick={()=>{
               const ok = downloadJSON("schlagfertig-live-" + todayStamp() + ".json", backupText);
-              show(ok ? "Datei gespeichert." : "Bitte manuell kopieren");
-            }}>Datei speichern</Btn>
+              show(ok ? t("backup.saved") : t("backup.copyManual"));
+            }}>{t("backup.saveFile")}</Btn>
             <textarea readOnly value={backupText} onFocus={e=>e.target.select()}
               style={{ width:"100%", height:180, background:"#161a1d", border:"1px solid #222", borderRadius:4, color:"#cfcfcf", fontFamily:"monospace", fontSize:11, padding:10, whiteSpace:"pre", boxSizing:"border-box" }}/>
             <Btn full variant="outline" onClick={()=>{
               if (navigator.clipboard&&navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(backupText).then(()=>show("Backup kopiert!")).catch(()=>show("Bitte manuell kopieren"));
-              } else { show("Bitte manuell kopieren"); }
-            }}>Kopieren</Btn>
+                navigator.clipboard.writeText(backupText).then(()=>show(t("backup.copied"))).catch(()=>show(t("backup.copyManual")));
+              } else { show(t("backup.copyManual")); }
+            }}>{t("common.copy")}</Btn>
           </div>
         </Modal>
       )}
       {showImport && (
-        <Modal title="Backup importieren" onClose={()=>setShowImport(false)}>
+        <Modal title={t("backup.importTitle")} onClose={()=>setShowImport(false)}>
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
             <div style={{ color:C.grayDim, fontSize:13, lineHeight:1.5 }}>
-              {accountMode
-                ? "datei ins konto laden. das legt alles noch einmal an. auf dem gerät wird nichts gelöscht."
-                : "Füge das gesicherte JSON ein oder wähle die Datei. Vorhandene Daten auf diesem Gerät werden ersetzt."}
+              {accountMode ? t("backup.importAccount") : t("backup.importLocal")}
             </div>
             <input type="file" accept="application/json,.json,.txt" onChange={(e)=>{
               const file = e.target.files && e.target.files[0];
@@ -566,9 +568,9 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
               reader.onload = () => setImportText(String(reader.result || ""));
               reader.readAsText(file);
             }} style={{ color:C.gray, fontSize:12 }}/>
-            <textarea value={importText} onChange={e=>setImportText(e.target.value)} placeholder="JSON hier einfügen…"
+            <textarea value={importText} onChange={e=>setImportText(e.target.value)} placeholder={t("backup.paste")}
               style={{ width:"100%", height:180, background:"#161a1d", border:"1px solid #222", borderRadius:4, color:"#cfcfcf", fontFamily:"monospace", fontSize:11, padding:10, boxSizing:"border-box" }}/>
-            <Btn full disabled={!importText.trim()||importing} onClick={runImport}>{importing ? "Importiere…" : "Importieren"}</Btn>
+            <Btn full disabled={!importText.trim()||importing} onClick={runImport}>{importing ? t("backup.importing") : t("backup.importGo")}</Btn>
           </div>
         </Modal>
       )}
@@ -576,19 +578,17 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1100, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
           <div style={{ ...glassStyle(), borderRadius:22, padding:28, maxWidth:360, width:"90%", border: delStep===2 ? "1px solid "+C.redBorder : undefined }}>
             <p style={{ color: delStep===2 ? C.red : C.white, fontSize:16, fontWeight:700, marginBottom:8 }}>
-              {delStep===2 ? "wirklich endgültig?" : "konto löschen?"}
+              {delStep===2 ? t("account.deleteFinal") : t("account.deleteAsk")}
             </p>
             <p style={{ color:C.gray, fontSize:14, lineHeight:1.5, marginBottom: delError ? 10 : 18 }}>
-              {delStep===2
-                ? "danach ist das konto weg. anmelden geht damit nicht mehr."
-                : "deine bands, songs und setlists werden gelöscht. in bands von anderen bist du nicht mehr dabei. das geht nicht zurück."}
+              {delStep===2 ? t("account.deleteGone") : t("account.deleteWarn")}
             </p>
             {delError && <p style={{ color:C.red, fontSize:13, lineHeight:1.45, marginBottom:16 }}>{delError}</p>}
             <div style={{ display:"flex", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
-              <Btn variant="ghost" onClick={cancelDeleteAccount} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>abbrechen</Btn>
+              <Btn variant="ghost" onClick={cancelDeleteAccount} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{t("common.cancel")}</Btn>
               {delStep===2
-                ? <Btn variant="danger" onClick={runDeleteAccount} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{delBusy ? "lösche…" : "endgültig löschen"}</Btn>
-                : <Btn variant="danger" onClick={()=>{ setDelError(""); setDelStep(2); }} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>weiter</Btn>}
+                ? <Btn variant="danger" onClick={runDeleteAccount} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{delBusy ? t("account.deleting") : t("account.deleteForever")}</Btn>
+                : <Btn variant="danger" onClick={()=>{ setDelError(""); setDelStep(2); }} disabled={delBusy} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{t("account.continue")}</Btn>}
             </div>
           </div>
         </div>
@@ -596,11 +596,11 @@ function Landing({ bands, songs, gigs, playlists, playlistSongs, user, onSelect,
       {delBand && (
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center" }}>
           <div style={{ background:C.bgCard, border:"1px solid "+C.redBorder, borderRadius:8, padding:28, maxWidth:360, width:"90%" }}>
-            <p style={{ color:C.red, fontSize:14, fontWeight:700, marginBottom:8 }}>Band wirklich löschen?</p>
-            <p style={{ color:C.gray, fontSize:13, marginBottom:18 }}>Alle Songs, Gigs und Setlists werden gelöscht.</p>
+            <p style={{ color:C.red, fontSize:14, fontWeight:700, marginBottom:8 }}>{t("band.deleteAsk")}</p>
+            <p style={{ color:C.gray, fontSize:13, marginBottom:18 }}>{t("band.deleteBody")}</p>
             <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
-              <Btn variant="ghost" onClick={()=>setDelBand(null)}>Abbrechen</Btn>
-              <Btn variant="danger" disabled={delSaving} onClick={handleDeleteBand}>{delSaving?<Spinner/>:"Endgültig löschen"}</Btn>
+              <Btn variant="ghost" onClick={()=>setDelBand(null)}>{t("common.cancel")}</Btn>
+              <Btn variant="danger" disabled={delSaving} onClick={handleDeleteBand}>{delSaving?<Spinner/>:t("band.deleteForever")}</Btn>
             </div>
           </div>
         </div>

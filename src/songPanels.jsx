@@ -1,6 +1,8 @@
 import { C } from "./core";
+import { useI18n } from "./i18n.jsx";
 
 function SongFold({ notes, lyrics, notesOpen, lyricsOpen, border, compact, onEditNotes }) {
+  const { t } = useI18n();
   const showN = !!(notesOpen && notes);
   const showL = !!(lyricsOpen && lyrics);
   if (!showN && !showL) return null;
@@ -30,7 +32,7 @@ function SongFold({ notes, lyrics, notesOpen, lyricsOpen, border, compact, onEdi
           boxSizing:"border-box",
         }}>
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
-            <div style={{ color:C.teal, fontSize:10, fontWeight:700, letterSpacing:"0.12em", textTransform:"uppercase", flex:1 }}>Notizen</div>
+            <div style={{ color:C.teal, fontSize:10, fontWeight:700, letterSpacing:"0.12em", textTransform:"uppercase", flex:1 }}>{t("common.notes")}</div>
             {onEditNotes && (
               <button onClick={onEditNotes} style={{ background:"transparent", border:"none", color:C.teal, cursor:"pointer", fontSize:14, padding:0 }}>✎</button>
             )}
@@ -40,7 +42,7 @@ function SongFold({ notes, lyrics, notesOpen, lyricsOpen, border, compact, onEdi
       )}
       {showL && (
         <div style={{ flex:"1 1 380px", minWidth:0, padding:pad, boxSizing:"border-box" }}>
-          <div style={{ color:C.teal, fontSize:10, fontWeight:700, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:8 }}>Lyrics</div>
+          <div style={{ color:C.teal, fontSize:10, fontWeight:700, letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:8 }}>{t("common.lyrics")}</div>
           <div style={{ color:C.lyricsText, fontSize:fs, lineHeight:1.7, whiteSpace:"pre-wrap" }}>{lyrics}</div>
         </div>
       )}

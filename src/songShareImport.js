@@ -28,7 +28,12 @@ export class ShareImportError extends Error {
   }
 }
 
-export function messageForShareError(err) {
+export function messageForShareError(err, lang) {
+  if (lang === "en") {
+    if (err && err.code === "newer") return "This link comes from a newer version of Schlagfertig";
+    if (err && err.code === "support") return "This browser can't read this compressed link. In Schlagfertig, copy the link again.";
+    return "That isn't a valid song-form link.";
+  }
   if (err && err.code === "newer") return MSG_NEWER;
   if (err && err.code === "support") return MSG_SUPPORT;
   return MSG_BAD;

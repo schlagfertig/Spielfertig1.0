@@ -6,7 +6,14 @@ const ROLE_OPTIONS = [
   { id: "manager", label: "verwalten" },
 ];
 
-function roleLabel(role) {
+function roleLabel(role, lang) {
+  if (lang === "en") {
+    if (role === "owner") return "owner";
+    if (role === "viewer") return "view only";
+    if (role === "editor") return "edit";
+    if (role === "manager") return "manage";
+    return "";
+  }
   if (role === "owner") return "besitzer";
   const hit = ROLE_OPTIONS.find(r => r.id === role);
   return hit ? hit.label : "";

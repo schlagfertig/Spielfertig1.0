@@ -1,11 +1,13 @@
 import { C } from "./core";
 import { FoldBtn } from "./songPanels";
 import { ChartStrip, hasChart } from "./chart";
+import { useI18n } from "./i18n.jsx";
 
 export function GigNowCard({
   song, notes, chart, prefs, narrow,
   lyricsOpen, canEdit, onPick, onLyrics, onEdit, onSkip,
 }) {
+  const { t } = useI18n();
   const lines = notes ? notes.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 3) : [];
   return (
     <div onClick={onPick} style={{
@@ -26,7 +28,7 @@ export function GigNowCard({
         <div style={{ flexShrink:0, width:24, textAlign:"center", color:"#000", fontSize:18 }}>▶</div>
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ fontSize:11, fontWeight:800, letterSpacing:"0.18em", textTransform:"uppercase", color:"#000", opacity:.7 }}>
-            Now
+            {t("gig.now")}
           </div>
           <div style={{ fontFamily:"'Raleway',sans-serif", fontWeight:800, fontSize: narrow ? 20 : 28, letterSpacing:"-0.02em", lineHeight:1.12, color:"#000", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", marginTop:2 }}>
             {song.title}
@@ -45,15 +47,15 @@ export function GigNowCard({
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }}>
           {prefs.lyrics && song.lyrics && (
-            <FoldBtn on={lyricsOpen} title="Lyrics" kind="lyrics" onClick={onLyrics}/>
+            <FoldBtn on={lyricsOpen} title={t("common.lyrics")} kind="lyrics" onClick={onLyrics}/>
           )}
           {canEdit && (
-            <button onClick={onEdit} title="Notizen bearbeiten"
+            <button onClick={onEdit} title={t("gig.editNotes")}
               style={{background:"transparent",border:"1px solid rgba(0,0,0,0.28)",borderRadius:4,color:"#000",cursor:"pointer",padding:"4px 7px",fontSize:14}}>✎</button>
           )}
-          <button onClick={onSkip} title="Song streichen"
+          <button onClick={onSkip} title={t("gig.skipTitle")}
             style={{background:"transparent", border:"1px solid rgba(0,0,0,0.28)", borderRadius:4, color:"#000", cursor:"pointer", padding:"4px 7px", fontSize:12, fontWeight:700, letterSpacing:"0.04em"}}>
-            AUS
+            {t("gig.out")}
           </button>
         </div>
       </div>
@@ -76,7 +78,7 @@ export function GigNowCard({
             overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"
           }}>{line}</div>
         )) : (
-          <div style={{ color:"rgba(0,0,0,0.4)", fontFamily:"'Raleway',sans-serif", fontSize:13 }}>Keine Notiz</div>
+          <div style={{ color:"rgba(0,0,0,0.4)", fontFamily:"'Raleway',sans-serif", fontSize:13 }}>{t("common.noNote")}</div>
         )}
       </div>
     </div>

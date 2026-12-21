@@ -372,7 +372,7 @@ assert(isCapacitorNative({ Capacitor: { getPlatform: () => "web" } }) === false,
 const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
 const editorSrc = readFileSync(new URL("../src/playlistEditor.jsx", import.meta.url), "utf8");
 const appSrc = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
-assert(gigSrc.includes("useWakeLock(true)") && gigSrc.includes("Bildschirm bleibt an"), "gig mode keeps the screen on and shows a small mark");
+assert(gigSrc.includes("useWakeLock(true)") && gigSrc.includes('t("gig.screenOn")'), "gig mode keeps the screen on and shows a small mark");
 assert(editorSrc.includes("primeWakeLock()"), "the gig button arms the lock inside the tap");
 assert(appSrc.includes("primeWakeLock()"), "opening the next gig arms the lock inside the tap");
 

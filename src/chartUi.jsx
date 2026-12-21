@@ -3,6 +3,8 @@ import {
   CHART_METERS, CHART_FEELS, CHART_OPENS, CHART_SECTIONS,
   normalizeChart, hasChart, formLine, feelLabel, sectionLabel,
 } from "./chart";
+import { useI18n } from "./i18n.jsx";
+import { translate } from "./i18n.js";
 
 function Chip({ on, label, onClick, title }) {
   return (
@@ -49,6 +51,7 @@ export function ChartLine({ chart, style }) {
 }
 
 export function ChartStrip({ chart }) {
+  const { t } = useI18n();
   const c = normalizeChart(chart);
   if (!hasChart(c)) return null;
   const meta = [
@@ -93,13 +96,14 @@ export function ChartStrip({ chart }) {
         </div>
       )}
       {c.ending ? (
-        <div style={{ color: C.gray, fontSize: 12, marginTop: 5, fontStyle: "italic" }}>Ende: {c.ending}</div>
+        <div style={{ color: C.gray, fontSize: 12, marginTop: 5, fontStyle: "italic" }}>{t("chart.endPrefix", { text: c.ending })}</div>
       ) : null}
     </div>
   );
 }
 
 export function ChartEditor({ value, onChange }) {
+  const { t } = useI18n();
   const chart = normalizeChart(value);
   const set = (patch) => onChange({ ...chart, ...patch });
   const addBlock = (sec) => set({ form: [...chart.form, { id: sec.id, bars: sec.bars, cue: "" }] });
@@ -121,9 +125,9 @@ export function ChartEditor({ value, onChange }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ color: C.teal, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>Chart</div>
+      <div style={{ color: C.teal, fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>{t("prefs.chart").replace(/^▦\s*/, "")}</div>
       <div>
-        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Metrum</div>
+        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.meter")}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {CHART_METERS.map(m => (
             <Chip key={m} label={m} on={chart.meter === m} onClick={() => set({ meter: chart.meter === m ? "" : m })} />
@@ -131,7 +135,7 @@ export function ChartEditor({ value, onChange }) {
         </div>
       </div>
       <div>
-        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Feel</div>
+        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.feel")}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {CHART_FEELS.map(f => (
             <Chip key={f.k} label={f.l} on={chart.feel === f.k} onClick={() => set({ feel: chart.feel === f.k ? "" : f.k })} />
@@ -140,11 +144,11 @@ export function ChartEditor({ value, onChange }) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
         <div>
-          <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Count-In</div>
-          <input value={chart.countIn} onChange={e => set({ countIn: e.target.value })} placeholder="2T Click, Sticks…" style={fieldStyle} />
+          <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.countIn")}</div>
+          <input value={chart.countIn} onChange={e => set({ countIn: e.target.value })} placeholder={t("chart.countInPh")} style={fieldStyle} />
         </div>
         <div>
-          <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Opening</div>
+          <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.opening")}</div>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
             {CHART_OPENS.map(o => (
               <Chip key={o} label={o} on={chart.open === o} onClick={() => set({ open: chart.open === o ? "" : o })} />
@@ -153,14 +157,14 @@ export function ChartEditor({ value, onChange }) {
         </div>
       </div>
       <div>
-        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Form</div>
+        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.form")}</div>
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 8 }}>
           {CHART_SECTIONS.map(s => (
             <Chip key={s.id} label={"+ " + s.id + s.bars} title={s.label} on={false} onClick={() => addBlock(s)} />
           ))}
         </div>
         {chart.form.length === 0
-          ? <div style={{ color: C.grayDim, fontSize: 12 }}>Blöcke antippen — z.B. I8 V16 C8 Out4</div>
+          ? <div style={{ color: C.grayDim, fontSize: 12 }}>{t("chart.empty")}</div>
           : chart.form.map((b, i) => (
             <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
               <div style={{
@@ -169,7 +173,7 @@ export function ChartEditor({ value, onChange }) {
               }}>{b.id}</div>
               <input type="number" min="0" value={b.bars || ""} onChange={e => updateBlock(i, { bars: parseInt(e.target.value, 10) || 0 })}
                 style={{ ...fieldStyle, width: 56, textAlign: "center", fontFamily: "'Space Mono',monospace" }} />
-              <input value={b.cue} onChange={e => updateBlock(i, { cue: e.target.value })} placeholder="Cue…"
+              <input value={b.cue} onChange={e => updateBlock(i, { cue: e.target.value })} placeholder={t("chart.cue")}
                 style={{ ...fieldStyle, flex: 1 }} />
               <button type="button" onClick={() => removeBlock(i)}
                 style={{ background: "transparent", border: "none", color: C.grayDim, cursor: "pointer", fontSize: 16, padding: "4px 6px" }}>✕</button>
@@ -178,14 +182,14 @@ export function ChartEditor({ value, onChange }) {
         }
       </div>
       <div>
-        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>Ende</div>
-        <input value={chart.ending} onChange={e => set({ ending: e.target.value })} placeholder="Hit auf 1, Rit., Fermate…" style={fieldStyle} />
+        <div style={{ color: C.grayDim, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 5 }}>{t("chart.ending")}</div>
+        <input value={chart.ending} onChange={e => set({ ending: e.target.value })} placeholder={t("chart.endingPh")} style={fieldStyle} />
       </div>
     </div>
   );
 }
 
-export function chartPrintText(chart) {
+export function chartPrintText(chart, lang) {
   const c = normalizeChart(chart);
   if (!hasChart(c)) return "";
   const bits = [];
@@ -197,6 +201,6 @@ export function chartPrintText(chart) {
   if (form) bits.push(form);
   const cues = c.form.filter(b => b.cue).map(b => b.id + ": " + b.cue);
   if (cues.length) bits.push(cues.join(" · "));
-  if (c.ending) bits.push("Ende: " + c.ending);
+  if (c.ending) bits.push(translate(lang === "en" ? "en" : "de", "chart.endPrefix", { text: c.ending }));
   return bits.join(" · ");
 }

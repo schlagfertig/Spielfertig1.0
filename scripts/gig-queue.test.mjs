@@ -89,13 +89,13 @@ assert(rowGestureAllowed(10) === false && rowGestureAllowed(24) === false && row
 assert(rowGestureAllowed(SWIPE_EDGE_PX + 1) === true, "row swipes start inward of the edge");
 
 const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
-assert(gigSrc.includes("Tipp: Song nach links wischen = aus, nach rechts = als Nächstes"), "gig mode shows the swipe hint");
+assert(gigSrc.includes('t("gig.swipeHint")'), "gig mode shows the swipe hint");
 assert(gigSrc.includes("sf_gig_swipe_hint"), "the hint is remembered");
 assert(gigSrc.includes("skipStorageKey") && gigSrc.includes("playNextStorageKey"), "gig mode uses the session keys");
 assert(!gigSrc.includes("AUS") && !gigSrc.includes(">AN<"), "gig mode rows have no AUS button");
 assert(!gigSrc.includes("GigMetronome") && !gigSrc.includes("BpmBadge"), "rows do not mount the BPM circle");
 assert(!gigSrc.includes("song.drummer"), "per-row drummer is hidden");
-assert(gigSrc.includes("nächster"), "queued rows are tagged");
+assert(gigSrc.includes('t("gig.queued")'), "queued rows are tagged");
 assert(gigSrc.includes("touchAction:\"pan-y\"") || gigSrc.includes("touchAction: \"pan-y\""), "rows keep vertical scrolling");
 
 if (failed) {

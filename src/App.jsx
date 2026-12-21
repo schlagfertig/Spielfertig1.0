@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { AUTH_EXPIRED_HINT, C, acceptLists, isNetworkFailure, sb, applyTheme, getLogo, pageWash } from "./core";
+import { AUTH_EXPIRED_HINT, OFFLINE_SAVE_HINT, C, acceptLists, isNetworkFailure, sb, applyTheme, getLogo, pageWash } from "./core";
 import { SealIcon, Spinner, Toast, Btn } from "./ui";
 import { AuthScreen } from "./auth";
 import { BandDetail, Landing } from "./bands";
@@ -8,13 +8,13 @@ import { LegalView, takeLegalReturn } from "./legal";
 import { readDevicePack, fingerprint, alreadyTaken, markTaken, dismissedLater, dismissLater, packCounts, dropExistingBands, accountBandNames, importPackIntoAccount } from "./takeover";
 import { consumeAddressBarShare } from "./songShareImport";
 import { primeWakeLock } from "./wakeLock";
+import { useI18n } from "./i18n.jsx";
+import { presentNotice, translate } from "./i18n.js";
 
 function readCache() {
   try { const raw = localStorage.getItem("sf_cache"); return raw ? JSON.parse(raw) : null; }
   catch(_) { return null; }
 }
-
-const OFFLINE_HINT = "Offline \u2013 du siehst den zuletzt geladenen Stand";
 
 function deviceOffline() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
@@ -41,6 +41,7 @@ function readBoot() {
 }
 
 function OfflineBar({ on }) {
+  const { t } = useI18n();
   if (!on) return null;
   return (
     <div role="status" aria-live="polite" style={{
@@ -50,11 +51,14 @@ function OfflineBar({ on }) {
       borderBottom:"1px solid rgba(232,184,75,0.45)",
       textAlign:"center", fontSize:12, fontWeight:700, letterSpacing:"0.01em",
       fontFamily:"'Raleway',sans-serif",
-    }}>{OFFLINE_HINT}</div>
+    }}>{t("offline.bar")}</div>
   );
 }
 
 export default function App() {
+  const { t, lang } = useI18n();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const _cache = readCache();
   const [boot] = useState(readBoot);
   const [user,          setUser]   = useState(boot.user);
@@ -112,7 +116,7 @@ export default function App() {
       setLoading(false);
     };
     sb._onOfflineSave = (hint) => {
-      setToast({ msg: hint || "Keine Verbindung \u2013 \u00c4nderung nicht gespeichert", type: "error" });
+      setToast({ msg: hint || OFFLINE_SAVE_HINT, type: "error" });
     };
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
@@ -174,7 +178,7 @@ export default function App() {
       ]);
       const got = acceptLists([b, s, g, pl, ps, mem, drums]);
       if (!got.ok) {
-        if (!deviceOffline()) show("Ladefehler: " + got.error, "error");
+        if (!deviceOffline()) show(translate(langRef.current, "load.fail", { error: got.error }), "error");
       } else {
         const [_b, _s, _g, _pl, _ps, _mem, _drums] = got.rows;
         setBands(_b); setSongs(_s); setGigs(_g); setPls(_pl); setPS(_ps); setMembers(_mem); setSetDrummers(_drums);
@@ -193,7 +197,7 @@ export default function App() {
       }
     } catch(e) {
       if (isNetworkFailure(e) || deviceOffline()) setOffline(deviceOffline());
-      else if (!e || e.message !== AUTH_EXPIRED_HINT) show("Ladefehler: " + (e && e.message ? e.message : ""), "error");
+      else if (!e || e.message !== AUTH_EXPIRED_HINT) show(translate(langRef.current, "load.fail", { error: e && e.message ? e.message : "" }), "error");
     }
     setLoading(false);
   },[]);
@@ -245,7 +249,7 @@ export default function App() {
   const handleAuth = (u) => { setAuthNotice(""); setUser(u); };
   const handleLogout = async () => {
     if (!user || user.id === "local") {
-      show("daten bleiben auf diesem gerät.");
+      show(t("auth.localStay"));
       return;
     }
     await sb.auth.signOut();
@@ -261,7 +265,7 @@ export default function App() {
     setSelBand(null);
     setOffer(null);
     setUser(null);
-    setAuthNotice("dein konto ist gelöscht.");
+    setAuthNotice(t("auth.accountDeleted"));
   };
   const leaveLocal = () => {
     try { sessionStorage.removeItem("sf_lokal"); } catch (_) {}
@@ -276,12 +280,12 @@ export default function App() {
     if (result.ok) {
       markTaken(user.id, offer.hash);
       setOffer(null);
-      show("liegt jetzt in deinem konto. auf dem gerät bleibt eine kopie.");
+      show(t("takeover.done"));
       await loadAll();
     } else if (result.leftover && result.leftover.length) {
-      show("hat nicht geklappt. ein teil liegt vielleicht noch im konto.", "error");
+      show(t("takeover.partial"), "error");
     } else {
-      show("hat nicht geklappt. es wurde nichts halb gespeichert.", "error");
+      show(t("takeover.none"), "error");
     }
     setTaking(false);
   };
@@ -297,7 +301,7 @@ export default function App() {
     <div style={{ minHeight:"100vh", background:C.bg, display:"flex", alignItems:"center", justifyContent:"center", flexDirection:"column", gap:16 }}>
       <OfflineBar on={offline}/>
       <SealIcon size={52}/><Spinner/>
-      <div style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.15em" }}>LADEN…</div>
+      <div style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.15em" }}>{t("common.loading")}</div>
     </div>
   );
 
@@ -334,31 +338,32 @@ export default function App() {
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
           <div style={{ background:C.bgCard, border:"1px solid "+C.tealBorder, borderRadius:14, padding:22, maxWidth:420, width:"100%" }}>
             <p style={{ color:C.white, fontSize:16, fontWeight:700, lineHeight:1.45, marginBottom:10 }}>
-              daten von diesem gerät in dein konto übernehmen?
+              {t("takeover.title")}
             </p>
             <p style={{ color:C.gray, fontSize:14, lineHeight:1.5, marginBottom:8 }}>
               {(() => {
                 const n = packCounts(offer.pack);
                 const bits = [];
-                if (n.bands) bits.push(n.bands + (n.bands === 1 ? " band" : " bands"));
-                if (n.songs) bits.push(n.songs + (n.songs === 1 ? " song" : " songs"));
-                if (n.gigs) bits.push(n.gigs + (n.gigs === 1 ? " gig" : " gigs"));
-                if (n.playlists) bits.push(n.playlists + (n.playlists === 1 ? " setlist" : " setlists"));
-                return "hier liegen " + (bits.join(", ") || "ein paar sachen") + ".";
+                const piece = (count, one, many) => count + " " + (count === 1 ? one : many);
+                if (n.bands) bits.push(piece(n.bands, lang === "en" ? "band" : "band", lang === "en" ? "bands" : "bands"));
+                if (n.songs) bits.push(piece(n.songs, "song", "songs"));
+                if (n.gigs) bits.push(piece(n.gigs, "gig", "gigs"));
+                if (n.playlists) bits.push(piece(n.playlists, "setlist", "setlists"));
+                return bits.length ? t("takeover.here", { bits: bits.join(", ") }) : t("takeover.hereEmpty");
               })()}
             </p>
             <p style={{ color:C.grayDim, fontSize:13, lineHeight:1.5, marginBottom:16 }}>
-              alles wird neu in deinem konto angelegt. auf dem gerät bleibt eine kopie.
+              {t("takeover.copy")}
             </p>
             <div style={{ display:"flex", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
-              <Btn variant="ghost" onClick={offerLater} disabled={taking} style={{ textTransform:"none", letterSpacing:"0.01em" }}>später</Btn>
-              <Btn onClick={runTakeover} disabled={taking} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{taking ? "übernehme…" : "übernehmen"}</Btn>
+              <Btn variant="ghost" onClick={offerLater} disabled={taking} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{t("takeover.later")}</Btn>
+              <Btn onClick={runTakeover} disabled={taking} style={{ textTransform:"none", letterSpacing:"0.01em" }}>{taking ? t("takeover.working") : t("takeover.go")}</Btn>
             </div>
           </div>
         </div>
       )}
 
-      {toast&&<Toast msg={toast.msg} type={toast.type} onClose={()=>setToast(null)}/>}
+      {toast&&<Toast msg={presentNotice(lang, toast.msg)} type={toast.type} onClose={()=>setToast(null)}/>}
     </>
   );
 }

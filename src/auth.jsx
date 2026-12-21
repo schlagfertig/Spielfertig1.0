@@ -2,18 +2,21 @@ import { useState } from "react";
 import { C, sb } from "./core";
 import { SealLine, Btn, Field, LiveMark } from "./ui";
 import { LegalLinks } from "./legal";
+import { LangToggle, useI18n } from "./i18n.jsx";
+import { presentNotice } from "./i18n.js";
 
-function pickErr(res) {
+function pickErr(res, t) {
   if (!res || typeof res !== "object") return "";
   const raw = res.msg || res.error_description || res.message || (typeof res.error === "string" ? res.error : "");
   if (!raw) return "";
-  if (raw === "Invalid login credentials") return "E-Mail oder Passwort stimmt nicht.";
-  if (raw === "Email not confirmed") return "Bitte zuerst die Bestätigungs-E-Mail öffnen.";
-  if (String(raw).toLowerCase().includes("invalid api key")) return "Supabase-API-Key wird abgelehnt.";
+  if (raw === "Invalid login credentials") return t("auth.badCredentials");
+  if (raw === "Email not confirmed") return t("auth.confirmEmail");
+  if (String(raw).toLowerCase().includes("invalid api key")) return t("auth.badKey");
   return String(raw).substring(0, 220);
 }
 
 function AuthScreen({ onAuth, onLocal, notice }) {
+  const { t, lang } = useI18n();
   const [mode, setMode]       = useState("login");
   const [email, setEmail]     = useState("");
   const [password, setPass]   = useState("");
@@ -21,28 +24,28 @@ function AuthScreen({ onAuth, onLocal, notice }) {
   const [error, setError]     = useState("");
 
   const handle = async () => {
-    if (!email || !password) { setError("Bitte E-Mail und Passwort eingeben."); return; }
+    if (!email || !password) { setError(t("auth.needBoth")); return; }
     setLoading(true); setError("");
     try {
       const res = mode === "login"
         ? await sb.auth.signIn(email.trim(), password)
         : await sb.auth.signUp(email.trim(), password);
-      const pretty = pickErr(res);
+      const pretty = pickErr(res, t);
       const saved = sb.auth.persist(res, email.trim());
       if (pretty && !saved) {
         setError(pretty);
       } else if (saved) {
         onAuth({ email: saved.email || email.trim(), id: saved.id });
       } else if (mode === "register") {
-        setError("Bestätigungs-E-Mail gesendet! Bitte bestätigen, dann einloggen.");
+        setError(t("auth.confirmSent"));
       } else {
-        setError("Unerwartete Antwort vom Server. " + (res ? JSON.stringify(res).substring(0, 160) : "leer"));
+        setError(t("auth.unexpected", { detail: res ? JSON.stringify(res).substring(0, 160) : t("auth.empty") }));
       }
     } catch(e) {
       if (e.name === "AbortError" || e.name === "TimeoutError") {
-        setError("Dauert zu lang — einmal neu laden und nochmal anmelden.");
+        setError(t("auth.timeout"));
       } else {
-        setError("Fehler: " + (e.message || e.name));
+        setError(t("common.errorPrefix", { detail: e.message || e.name }));
       }
     }
     setLoading(false);
@@ -59,6 +62,7 @@ function AuthScreen({ onAuth, onLocal, notice }) {
           opacity:0.05, pointerEvents:"none", userSelect:"none"
         }}/>
 
+      <div style={{ position:"absolute", top:16, right:16, zIndex:2 }}><LangToggle/></div>
       <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", padding:"28px 20px 12px", position:"relative", zIndex:1 }}>
         <div style={{ width:"100%", maxWidth:400 }}>
           <div style={{ textAlign:"center", marginBottom:22 }}>
@@ -70,12 +74,12 @@ function AuthScreen({ onAuth, onLocal, notice }) {
           </div>
 
           {notice && (
-            <div style={{ color:C.teal, fontSize:14, lineHeight:1.45, textAlign:"center", marginBottom:14 }}>{notice}</div>
+            <div style={{ color:C.teal, fontSize:14, lineHeight:1.45, textAlign:"center", marginBottom:14 }}>{presentNotice(lang, notice)}</div>
           )}
           <div style={{ background:"rgba(13,13,13,0.88)", border:"1px solid #1c1c1c", borderRadius:14, padding:"22px 20px 20px", backdropFilter:"blur(8px)" }}>
             <SealLine/>
             <div style={{ display:"flex", gap:6, margin:"16px 0 14px" }}>
-              {[{k:"login",l:"Anmelden"},{k:"register",l:"Registrieren"}].map(({k,l})=>(
+              {[{k:"login",l:t("auth.login")},{k:"register",l:t("auth.register")}].map(({k,l})=>(
                 <button key={k} onClick={()=>{ setMode(k); setError(""); }} style={{
                   flex:1, background:mode===k?C.teal:"transparent", color:mode===k?"#000":"#888",
                   border:"1px solid "+(mode===k?C.teal:"#3a454b"), borderRadius:6, padding:"9px 0",
@@ -85,15 +89,15 @@ function AuthScreen({ onAuth, onLocal, notice }) {
               ))}
             </div>
             <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-              <Field value={email} onChange={setEmail} placeholder="E-Mail" type="email"/>
-              <Field value={password} onChange={setPass} placeholder="Passwort" type="password"/>
-              {error && <div style={{ color:mode==="register"&&error.includes("Bestätigung")?C.teal:C.red, fontSize:12, padding:"8px 10px", background:mode==="register"&&error.includes("Bestätigung")?C.tealDim:C.redDim, borderRadius:6, lineHeight:1.4 }}>{error}</div>}
+              <Field value={email} onChange={setEmail} placeholder={t("auth.email")} type="email"/>
+              <Field value={password} onChange={setPass} placeholder={t("auth.password")} type="password"/>
+              {error && <div style={{ color:mode==="register"&&error.includes(t("auth.confirmWord"))?C.teal:C.red, fontSize:12, padding:"8px 10px", background:mode==="register"&&error.includes(t("auth.confirmWord"))?C.tealDim:C.redDim, borderRadius:6, lineHeight:1.4 }}>{error}</div>}
               <Btn full onClick={handle} disabled={loading} style={{ padding:"13px 18px", borderRadius:6, marginTop:4 }}>
-                {loading ? "Lädt…" : mode==="login" ? "Anmelden" : "Konto erstellen"}
+                {loading ? t("auth.loading") : mode==="login" ? t("auth.login") : t("auth.create")}
               </Btn>
               {onLocal && (
                 <button type="button" onClick={onLocal} style={{ background:"none", border:"none", color:"#5a666c", fontSize:13, marginTop:4, cursor:"pointer", textDecoration:"underline", fontFamily:"inherit" }}>
-                  nur auf diesem gerät weiter
+                  {t("auth.localContinue")}
                 </button>
               )}
             </div>

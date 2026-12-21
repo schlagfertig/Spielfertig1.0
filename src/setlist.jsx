@@ -2,8 +2,11 @@ import { useState, useEffect } from "react";
 import { C, sb } from "./core";
 import { Btn, Field, SealLine, Modal, Confirm, useSwipeBack } from "./ui";
 import { PlaylistEditor } from "./playlistEditor";
+import { useI18n } from "./i18n.jsx";
+import { formatLongDate } from "./i18n.js";
 
 function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDrummers, canEdit, canManage, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, onWideEditor }) {
+  const { t, lang } = useI18n();
   const [view, setView]         = useState("gigs");
   const [selGig, setSelGig]     = useState(null);
   const [selPl, setSelPl]       = useState(null);
@@ -46,29 +49,29 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
   if (view==="playlists"&&selGig) return (
     <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
       <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-        <Btn variant="ghost" size="sm" onClick={()=>setView("gigs")}>← Gigs</Btn>
+        <Btn variant="ghost" size="sm" onClick={()=>setView("gigs")}>{t("setlists.backGigs")}</Btn>
         <div style={{ color:C.white, fontWeight:700, fontSize:15 }}>{selGig.name}</div>
       </div>
       <SealLine/>
       {canManage&&(
       <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:6, padding:14 }}>
-        <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>+ Weitere Playlist</div>
+        <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>{t("setlists.another")}</div>
         <div style={{ display:"flex", gap:8 }}>
-          <Field value={plName} onChange={setPlName} placeholder="z. B. Probe, Alternative…"/>
-          <Btn onClick={async()=>{ if(!plName) return; setSaving(true); try { const pl = await sb.insert("playlists",{gig_id:selGig.id,name:plName}); setPlName(""); await onRefresh(); if(pl?.id){ openEditor(selGig, pl); show("Playlist erstellt!"); } else if(!(pl&&pl.offline)) { show("Playlist konnte nicht erstellt werden."); } } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } finally { setSaving(false); } }} disabled={!plName||saving}>Erstellen</Btn>
+          <Field value={plName} onChange={setPlName} placeholder={t("setlists.namePh")}/>
+          <Btn onClick={async()=>{ if(!plName) return; setSaving(true); try { const pl = await sb.insert("playlists",{gig_id:selGig.id,name:plName}); setPlName(""); await onRefresh(); if(pl?.id){ openEditor(selGig, pl); show(t("setlists.plCreated")); } else if(!(pl&&pl.offline)) { show(t("setlists.plFail")); } } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||t("common.failed"),"error"); } finally { setSaving(false); } }} disabled={!plName||saving}>{t("setlists.createPl")}</Btn>
         </div>
       </div>
       )}
       <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-        {gigPls.length===0?<div style={{ textAlign:"center", color:C.grayDim, padding:28, fontSize:13 }}>Noch keine Playlists — leg die erste an.</div>
+        {gigPls.length===0?<div style={{ textAlign:"center", color:C.grayDim, padding:28, fontSize:13 }}>{t("setlists.noPl")}</div>
         :gigPls.map(p=>(
           <div key={p.id} style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:5, padding:"12px 14px", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
             <div>
               <div style={{ color:C.white, fontWeight:600, fontSize:14 }}>{p.name}</div>
-              <div style={{ color:C.grayDim, fontSize:11 }}>{playlistSongs.filter(ps=>ps.playlist_id===p.id).length} Songs</div>
+              <div style={{ color:C.grayDim, fontSize:11 }}>{t("setlists.songCount", { n: playlistSongs.filter(ps=>ps.playlist_id===p.id).length })}</div>
             </div>
             <div style={{ display:"flex", gap:6 }}>
-              <Btn size="sm" onClick={()=>{setSelPl(p);setView("editor");}}>Öffnen →</Btn>
+              <Btn size="sm" onClick={()=>{setSelPl(p);setView("editor");}}>{t("setlists.open")}</Btn>
               {canManage&&<Btn variant="outline" size="sm" onClick={()=>{setTemplate(p);setTmplName(p.name+" (Kopie)");setTmplGig("");}}>⎘</Btn>}
               {canManage&&<Btn variant="outline" size="sm" onClick={()=>{setRenaming(p);setRenameTxt(p.name);}}>✎</Btn>}
               {canManage&&<Btn variant="danger" size="sm" onClick={()=>setConfirm({type:"pl",item:p})}>✕</Btn>}
@@ -76,14 +79,14 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
           </div>
         ))}
       </div>
-      {template&&<Modal title={"Als Vorlage: "+template.name} onClose={()=>setTemplate(null)}>
+      {template&&<Modal title={t("setlists.templateTitle", { name: template.name })} onClose={()=>setTemplate(null)}>
         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-          <div style={{ color:C.grayDim, fontSize:12 }}>Alle Songs werden in die neue Playlist kopiert.</div>
-          <Field value={tmplName} onChange={setTmplName} placeholder="Name der neuen Playlist"/>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>Ziel-Gig</div>
+          <div style={{ color:C.grayDim, fontSize:12 }}>{t("setlists.templateBody")}</div>
+          <Field value={tmplName} onChange={setTmplName} placeholder={t("setlists.templateName")}/>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase" }}>{t("setlists.targetGig")}</div>
           <select value={tmplGig} onChange={e=>setTmplGig(e.target.value)}
             style={{ background:"#161a1d", border:"1px solid #222", color:C.white, borderRadius:4, padding:"9px 12px", fontSize:13, fontFamily:"inherit" }}>
-            <option value="">— Gig wählen —</option>
+            <option value="">{t("songs.pickGig")}</option>
             {bandGigs.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
           <Btn full disabled={!tmplGig||!tmplName||copying} onClick={async()=>{
@@ -91,7 +94,7 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
             try {
               const newPl = await sb.insert("playlists",{gig_id:parseInt(tmplGig),name:tmplName});
               if (!newPl?.id) {
-                if (!(newPl && newPl.offline)) show("Kopieren fehlgeschlagen.");
+                if (!(newPl && newPl.offline)) show(t("setlists.copyFail"));
                 return;
               }
               const srcSongs = playlistSongs.filter(ps=>ps.playlist_id===template.id);
@@ -109,52 +112,52 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
               await onRefresh();
               const targetGig = bandGigs.find(g=>String(g.id)===String(tmplGig)) || selGig;
               setTemplate(null);
-              openEditor(targetGig, newPl); show("Playlist kopiert!");
+              openEditor(targetGig, newPl); show(t("setlists.copied"));
             } catch (e) {
-              if (!(e && e.offline)) show((e && e.message) || "Kopieren fehlgeschlagen.", "error");
+              if (!(e && e.offline)) show((e && e.message) || t("setlists.copyFail"), "error");
             } finally {
               setCopying(false);
             }
-          }}>{copying?"Kopiere…":"Playlist erstellen ✓"}</Btn>
+          }}>{copying ? t("setlists.copying") : t("setlists.copyGo")}</Btn>
         </div>
       </Modal>}
-      {renaming&&<Modal title="Playlist umbenennen" onClose={()=>setRenaming(null)}>
+      {renaming&&<Modal title={t("setlists.rename")} onClose={()=>setRenaming(null)}>
         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-          <Field value={renameTxt} onChange={setRenameTxt} placeholder="Neuer Name…"/>
+          <Field value={renameTxt} onChange={setRenameTxt} placeholder={t("setlists.renamePh")}/>
           <Btn full disabled={!renameTxt||saving} onClick={async()=>{
             setSaving(true);
             try {
               await sb.update("playlists",{name:renameTxt},"id=eq."+renaming.id);
-              await onRefresh(); show("Playlist umbenannt!"); setRenaming(null);
+              await onRefresh(); show(t("setlists.renamed")); setRenaming(null);
             } catch (e) {
-              if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+              if (!(e && e.offline)) show((e && e.message) || t("common.failed"), "error");
             } finally {
               setSaving(false);
             }
-          }}>Umbenennen ✓</Btn>
+          }}>{t("setlists.renameGo")}</Btn>
         </div>
       </Modal>}
-      {confirm&&<Confirm msg={'"'+confirm.item.name+'" löschen?'} onOk={async()=>{ try { await sb.delete("playlists","id=eq."+confirm.item.id); await onRefresh(); show("Playlist gelöscht."); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } }} onCancel={()=>setConfirm(null)}/>}
+      {confirm&&<Confirm msg={t("setlists.deletePl", { name: confirm.item.name })} onOk={async()=>{ try { await sb.delete("playlists","id=eq."+confirm.item.id); await onRefresh(); show(t("setlists.deletedPl")); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||t("common.failed"),"error"); } }} onCancel={()=>setConfirm(null)}/>}
     </div>
   );
 
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
-      <div style={{ color:C.white, fontWeight:700, fontSize:15 }}>Setlists</div>
+      <div style={{ color:C.white, fontWeight:700, fontSize:15 }}>{t("setlists.title")}</div>
       <SealLine/>
       {canManage&&(
       <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:6, padding:14 }}>
-        <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>+ Neue Setlist</div>
+        <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.1em", textTransform:"uppercase", marginBottom:10 }}>{t("setlists.new")}</div>
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-          <Field value={gigName} onChange={setGigName} placeholder="Gig-Name (Venue / Anlass)"/>
-          <Field value={gigDate} onChange={setGigDate} type="date" placeholder="Datum"/>
-          <div style={{ color:C.grayDim, fontSize:11 }}>Erste Playlist kommt automatisch — gleich zum Bearbeiten.</div>
+          <Field value={gigName} onChange={setGigName} placeholder={t("setlists.gigName")}/>
+          <Field value={gigDate} onChange={setGigDate} type="date" placeholder={t("setlists.date")}/>
+          <div style={{ color:C.grayDim, fontSize:11 }}>{t("setlists.firstHint")}</div>
           <Btn full disabled={!gigName||saving} onClick={async()=>{
             setSaving(true);
             try {
               const gig = await sb.insert("gigs",{band_id:band.id,name:gigName,date:gigDate||null});
               if(!gig?.id){
-                if (!(gig && gig.offline)) show("Gig konnte nicht erstellt werden.");
+                if (!(gig && gig.offline)) show(t("setlists.gigFail"));
                 return;
               }
               const pl = await sb.insert("playlists",{gig_id:gig.id,name:gigName});
@@ -162,31 +165,31 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
               await onRefresh();
               if(pl?.id){
                 openEditor(gig, pl);
-                show("Setlist angelegt!");
+                show(t("setlists.created"));
               } else if (!(pl && pl.offline)) {
                 setSelGig(gig);
                 setView("playlists");
-                show("Gig erstellt — Playlist bitte manuell anlegen.");
+                show(t("setlists.gigOnly"));
               }
             } catch (e) {
-              if (!(e && e.offline)) show((e && e.message) || "hat nicht geklappt", "error");
+              if (!(e && e.offline)) show((e && e.message) || t("common.failed"), "error");
             } finally {
               setSaving(false);
             }
-          }}>{saving?"Lege an…":"Setlist anlegen"}</Btn>
+          }}>{saving ? t("setlists.creating") : t("setlists.create")}</Btn>
         </div>
       </div>
       )}
       <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-        {bandGigs.length===0?<div style={{ textAlign:"center", color:C.grayDim, padding:28, fontSize:13 }}>Noch keine Gigs — leg die erste Setlist an.</div>
+        {bandGigs.length===0?<div style={{ textAlign:"center", color:C.grayDim, padding:28, fontSize:13 }}>{t("setlists.empty")}</div>
         :bandGigs.map(gig=>(
           <div key={gig.id} onClick={()=>{setSelGig(gig);setView("playlists");}}
             style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:5, padding:"12px 14px", display:"flex", justifyContent:"space-between", alignItems:"center", cursor:"pointer" }}
             onMouseEnter={e=>e.currentTarget.style.borderColor="#3a454b"} onMouseLeave={e=>e.currentTarget.style.borderColor="#2f383d"}>
             <div>
               <div style={{ color:C.white, fontWeight:600, fontSize:14 }}>{gig.name}</div>
-              {gig.date&&<div style={{ color:C.grayDim, fontSize:11 }}>{new Date(gig.date+"T12:00:00").toLocaleDateString("de-DE",{day:"2-digit",month:"long",year:"numeric"})}</div>}
-              <div style={{ color:C.grayDim, fontSize:11 }}>{playlists.filter(p=>p.gig_id===gig.id).length} Playlists</div>
+              {gig.date&&<div style={{ color:C.grayDim, fontSize:11 }}>{formatLongDate(gig.date, lang)}</div>}
+              <div style={{ color:C.grayDim, fontSize:11 }}>{t("setlists.playlistCount", { n: playlists.filter(p=>p.gig_id===gig.id).length })}</div>
             </div>
             {canManage&&<div onClick={e=>e.stopPropagation()}>
               <Btn variant="danger" size="sm" onClick={()=>setConfirm({item:gig})}>✕</Btn>
@@ -194,7 +197,7 @@ function SetlistManager({ band, allSongs, gigs, playlists, playlistSongs, setDru
           </div>
         ))}
       </div>
-      {confirm&&<Confirm msg={`Gig „${confirm.item.name}" löschen?`} onOk={async()=>{ try { await sb.delete("gigs","id=eq."+confirm.item.id); await onRefresh(); show("Gig gelöscht."); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||"hat nicht geklappt","error"); } }} onCancel={()=>setConfirm(null)}/>}
+      {confirm&&<Confirm msg={t("setlists.deleteGig", { name: confirm.item.name })} onOk={async()=>{ try { await sb.delete("gigs","id=eq."+confirm.item.id); await onRefresh(); show(t("setlists.deletedGig")); setConfirm(null); } catch(e) { if(!(e&&e.offline)) show((e&&e.message)||t("common.failed"),"error"); } }} onCancel={()=>setConfirm(null)}/>}
     </div>
   );
 }

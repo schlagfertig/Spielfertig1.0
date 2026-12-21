@@ -345,7 +345,8 @@ async function run() {
   assert(appSrc.includes("visibilitychange"), "app refreshes when it becomes visible");
   assert(authSrc.includes("sb.auth.persist"), "login stores the session through persist");
   assert(!authSrc.includes('setItem("sf_token"'), "login does not write the access token on its own");
-  assert(swSrc.includes("spielfertig-v105"), "service worker cache bumped to v105");
+  assert(swSrc.includes("spielfertig-v106"), "service worker cache bumped to v106");
+  assert(!swSrc.includes("spielfertig-v105"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v104"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v103"), "does not reuse the previous cache name");
   assert(!swSrc.includes("spielfertig-v102"), "does not reuse the previous cache name");
@@ -373,10 +374,10 @@ async function run() {
   const editorSrc = readFileSync(new URL("../src/playlistEditor.jsx", import.meta.url), "utf8");
   assert(overviewSrc.includes("localStorage"), "personal notes stay in localStorage");
   assert(!overviewSrc.includes("sb."), "overview does not touch the database client");
-  assert(overviewSrc.includes("Meine Notiz"), "personal note is labeled");
-  assert(overviewSrc.includes("nur auf diesem Gerät"), "device-only hint is present");
+  assert(overviewSrc.includes('t("overview.myNote")'), "personal note is labeled");
+  assert(overviewSrc.includes('t("overview.noteStays")'), "device-only hint is present");
   assert(sharedSrc.includes('useState("overview")'), "shared setlist opens on the overview");
-  assert(editorSrc.includes('label="Übersicht"'), "editor has an Übersicht button");
+  assert(editorSrc.includes('t("editor.overview")'), "editor has an overview button");
   assert(rowSrc.includes("fmtDuration(songDuration(song))"), "editor row shows the duration");
   assert(!rowSrc.includes("formatDuration("), "editor row does not print the duration twice");
 
@@ -402,9 +403,9 @@ async function run() {
   assert(membersSrc.includes('returnTab="members"'), "legal links from the team remember the band");
   const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
   assert(!gigSrc.includes("LegalLinks") && !gigSrc.includes("?legal="), "gig mode has no legal links");
-  assert(membersSrc.includes("In diesen Bands einladen"), "team invite lists manageable bands");
-  assert(membersSrc.includes("die person meldet sich mit dieser e-mail an und ist dann dabei. die rolle kannst du später noch ändern."), "invite hint stays");
-  assert(membersSrc.includes("einladung ist raus."), "one band still uses the old confirmation");
+  assert(membersSrc.includes('t("team.inviteThese")'), "team invite lists manageable bands");
+  assert(membersSrc.includes('t("team.inviteHint")'), "invite hint stays");
+  assert(membersSrc.includes('t("team.inviteSent")'), "one band still uses the old confirmation");
   assert(detailSrc.includes("bands={allBands}"), "team tab sees the loaded bands");
   assert(!membersSrc.includes("songs") && !membersSrc.includes("setlist"), "invite change stays off songs and setlists");
 
@@ -513,9 +514,9 @@ async function run() {
   assert(partial.message === "in 1 Band eingeladen, bei Combo hat's nicht geklappt, die freigabe lässt das nicht zu", "a blocked band is named instead of retried");
 
   const landingSrc = readFileSync(new URL("../src/landing.jsx", import.meta.url), "utf8");
-  assert(landingSrc.includes("Reihenfolge ändern"), "band list can start a reorder");
-  assert(landingSrc.includes('"Fertig"'), "reorder ends with Fertig");
-  assert(landingSrc.includes("Reihenfolge nur auf diesem Gerät gespeichert."), "failed sync keeps a German hint");
+  assert(landingSrc.includes('t("bands.reorder")'), "band list can start a reorder");
+  assert(landingSrc.includes('t("common.done")'), "reorder ends with Fertig");
+  assert(landingSrc.includes('t("bands.orderLocal")'), "failed sync keeps a local-only hint");
   assert(landingSrc.includes("saveBandOrder"), "fertig saves through the auth helper");
   assert(landingSrc.includes("if (!orderEdit) onSelect"), "a band does not open while reordering");
 

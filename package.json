@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node scripts/auth-session.test.mjs && node scripts/offline-session.test.mjs && node scripts/song-share-import.test.mjs && node scripts/band-order.test.mjs && node scripts/gig-queue.test.mjs && node scripts/wake-lock.test.mjs && node scripts/gig-pedal.test.mjs && node scripts/haptics.test.mjs && node scripts/setlist-text.test.mjs && node scripts/song-drag.test.mjs",
+    "test": "node scripts/auth-session.test.mjs && node scripts/offline-session.test.mjs && node scripts/song-share-import.test.mjs && node scripts/band-order.test.mjs && node scripts/gig-queue.test.mjs && node scripts/wake-lock.test.mjs && node scripts/gig-pedal.test.mjs && node scripts/haptics.test.mjs && node scripts/setlist-text.test.mjs && node scripts/song-drag.test.mjs && node scripts/i18n.test.mjs",
     "build:cap": "CAPACITOR=1 vite build",
     "build:ios": "vite build && npx cap sync ios",
     "cap:sync": "npm run build:cap && npx cap sync",

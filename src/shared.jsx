@@ -9,6 +9,8 @@ import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
 import { hasChart, songChart, songNotes, chartSummary } from "./chart";
 import { useWakeLock } from "./wakeLock";
 import { SetlistOverview, SurfaceToggle, joinSetlist } from "./overview";
+import { LangToggle, useI18n } from "./i18n.jsx";
+import { setLabel } from "./i18n.js";
 
 function rowId(song) {
   if (!song) return "";
@@ -16,6 +18,7 @@ function rowId(song) {
 }
 
 function SharedView({ playlistId }) {
+  const { t, lang } = useI18n();
   const [data, setData]         = useState(null);
   const [activeSet, setActiveSet] = useState("Set 1");
   const [error, setError]       = useState("");
@@ -57,7 +60,7 @@ function SharedView({ playlistId }) {
         const q = (table, options) => sb.query(table, { ...options, anon: true });
         const pls = await q("playlists", { select:"*", filter:"id=eq."+playlistId });
         const playlist = Array.isArray(pls)&&pls[0] ? pls[0] : null;
-        if (!playlist) { if (!cancelled) { setError("Setlist nicht gefunden oder nicht freigegeben."); setLoading(false); } return; }
+        if (!playlist) { if (!cancelled) { setError("missing"); setLoading(false); } return; }
         const ps = await q("playlist_songs", { select:"*", filter:"playlist_id=eq."+playlistId, order:"position.asc" });
         const psArr = Array.isArray(ps) ? ps : [];
         const ids = [...new Set(psArr.map(p=>p.song_id))];
@@ -82,7 +85,7 @@ function SharedView({ playlistId }) {
         if (cancelled) return;
         setActiveSet(firstSet);
         setData({ playlist, ps:psArr, songs, bandName, setDrummers, gigName: (gig && gig.name) || playlist.name || "", gigDate: (gig && gig.date) || "" });
-      } catch(e) { if (!cancelled) setError("Fehler beim Laden."); }
+      } catch(e) { if (!cancelled) setError("load"); }
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -151,14 +154,14 @@ function SharedView({ playlistId }) {
   if (loading) return (
     <div style={{ minHeight:"100vh", background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:16, ...fontStyle }}>
       <SealIcon size={52}/><Spinner/>
-      <div style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.15em" }}>SETLIST LÄDT…</div>
+      <div style={{ color:C.grayDim, fontSize:11, letterSpacing:"0.15em" }}>{t("shared.loading")}</div>
     </div>
   );
 
   if (error) return (
     <div style={{ minHeight:"100vh", background:C.bg, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:14, padding:24, textAlign:"center", ...fontStyle }}>
       <SealIcon size={48}/>
-      <div style={{ color:C.red, fontSize:14 }}>{error}</div>
+      <div style={{ color:C.red, fontSize:14 }}>{error === "missing" ? t("shared.missing") : t("shared.loadFail")}</div>
     </div>
   );
 
@@ -191,16 +194,17 @@ function SharedView({ playlistId }) {
         <div style={{ padding: "8px 14px" }}>
           <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:8 }}>
             <div style={{ color:C.white, fontWeight:700, fontSize:17, fontFamily:"'Bebas Neue',cursive", letterSpacing:"0.05em", flex:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{data.playlist.name}</div>
-            {!narrow && <div style={{ color:C.grayDim, fontSize:10, letterSpacing:"0.1em", flexShrink:0 }}>NUR ANSICHT</div>}
+            <LangToggle/>
+            {!narrow && <div style={{ color:C.grayDim, fontSize:10, letterSpacing:"0.1em", flexShrink:0 }}>{t("shared.viewOnly")}</div>}
             {narrow && <HeadToggle open={headOpen} onClick={()=>setHeadOpen(o=>!o)}/>}
           </div>
           <SurfaceToggle mode="live" onOverview={() => setSurface("overview")} onLive={() => setSurface("live")} />
         </div>
         <div style={{ background:"#161a1d", borderTop:"1px solid "+C.tealBorder, borderBottom:"1px solid "+C.tealBorder, padding:"8px 14px", display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
-          <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase" }}>Sets</div>
+          <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase" }}>{t("common.sets")}</div>
           {SETS.filter(set => (setCounts[set]||0) > 0 || set === activeSet).map(set => {
             const drum = setDrummerName(data.setDrummers, data.playlist && data.playlist.id, set);
-            const label = (drum ? set + " · " + drum : set) + " (" + setCounts[set] + ")";
+            const label = (drum ? setLabel(set, lang) + " · " + drum : setLabel(set, lang)) + " (" + setCounts[set] + ")";
             return (
             <button key={set} onClick={()=>switchSet(set)} style={{
               background:activeSet===set?C.teal:"transparent",
@@ -214,14 +218,14 @@ function SharedView({ playlistId }) {
         </div>
         {showExtra && (
           <div style={{ padding:"8px 14px 10px", background:"#161a1d" }}>
-            <div style={{ color:C.grayDim, fontSize:9, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:6 }}>Anzeige</div>
+            <div style={{ color:C.grayDim, fontSize:9, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:6 }}>{t("common.display")}</div>
             <ViewPrefBar prefs={prefs} toggle={togglePref} />
           </div>
         )}
       </div>
       <div ref={listRef} style={{ flex:1, overflowY:"auto", padding:"12px 14px", paddingBottom: showDock ? 24 : 12, display:"flex", flexDirection:"column", gap:5, position:"relative", zIndex:1 }}>
         {songsInSet.length===0
-          ? <div style={{ textAlign:"center", color:C.grayDim, padding:32, fontSize:14 }}>Keine Songs in diesem Set</div>
+          ? <div style={{ textAlign:"center", color:C.grayDim, padding:32, fontSize:14 }}>{t("shared.empty")}</div>
           : songsInSet.map((song)=>{
               const id = rowId(song);
               const skippedRow = skipSet.has(id);
@@ -260,21 +264,21 @@ function SharedView({ playlistId }) {
                 <div onClick={()=>pickSong(song)} style={{ background:skippedRow?"#161a1d":(isNext?C.bgNext:st.bg), border:"2px solid "+(skippedRow?"#3a454b":isNext?C.borderNext:st.border), borderRadius: foldOpen?"7px 7px 0 0":7, padding:"9px 13px", display:"flex", alignItems:"center", gap:10, opacity, cursor: skippedRow?"default":"pointer" }}>
                   <div style={{ color:C.grayDim, fontSize: isNext?10:13, fontFamily:"'Space Mono',monospace", width:28, textAlign:"center", flexShrink:0 }}>{skippedRow?"⊘":isNext?"NEXT":song.position}</div>
                   <div style={{width:36,minWidth:36,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
-                    {notes && !skippedRow && <FoldBtn on={notesOpen} title={notesOpen?"Notiz schließen":"Notiz hinterlegt"} kind="notes" onClick={()=>setNotesId(x=>x===id?null:id)}/>}
+                    {notes && !skippedRow && <FoldBtn on={notesOpen} title={notesOpen ? t("gig.noteClose") : t("gig.noteOpen")} kind="notes" onClick={()=>setNotesId(x=>x===id?null:id)}/>}
                   </div>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ color:C.white, fontWeight:600, fontFamily:"'Raleway',sans-serif", fontSize: isNext?18:21, lineHeight:1.15, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", textDecoration: skippedRow?"line-through":"none" }}>{song.title}</div>
-                    <div style={{ color:"#888", fontSize:12, marginTop:1 }}>{skippedRow?"gestrichen":song.artist}</div>
+                    <div style={{ color:"#888", fontSize:12, marginTop:1 }}>{skippedRow ? t("gig.cut") : song.artist}</div>
                     {preview&&<div style={{ color:"#bbb", fontSize:12, fontStyle:"italic", marginTop:2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{preview}</div>}
                   </div>
                   <div style={{ display:"flex", alignItems:"center", gap:8, flexShrink:0, marginLeft:"auto" }}>
-                    {prefs.lyrics && song.lyrics && !skippedRow && <FoldBtn on={lyricsOpen} title="Lyrics" kind="lyrics" onClick={()=>setLyricsId(x=>x===id?null:id)}/>}
+                    {prefs.lyrics && song.lyrics && !skippedRow && <FoldBtn on={lyricsOpen} title={t("common.lyrics")} kind="lyrics" onClick={()=>setLyricsId(x=>x===id?null:id)}/>}
                     {prefs.click && song.bpm>0 && !skippedRow && (
                       showClickDock ? <BpmBadge bpm={song.bpm} size={50}/> : <GigMetronome bpm={song.bpm} size={50}/>
                     )}
                     {prefs.drummer && song.drummer && !skippedRow &&<div style={{ color:dCol, border:"1px solid "+dCol, borderRadius:4, padding:"4px 10px", fontSize:12, fontWeight:700, letterSpacing:"0.08em" }}>{song.drummer}</div>}
-                    <button onClick={(e)=>toggleSkip(id,e)} title={skippedRow?"Wieder aktivieren":"Song streichen"}
-                      style={{background:skippedRow?C.tealDim:"transparent",border:"1px solid "+(skippedRow?C.teal:"#333"),borderRadius:4,color:skippedRow?C.teal:C.grayDim,cursor:"pointer",padding:"3px 6px",fontSize:11,fontWeight:700}}>{skippedRow?"AN":"AUS"}</button>
+                    <button onClick={(e)=>toggleSkip(id,e)} title={skippedRow ? t("gig.restore") : t("gig.skipTitle")}
+                      style={{background:skippedRow?C.tealDim:"transparent",border:"1px solid "+(skippedRow?C.teal:"#333"),borderRadius:4,color:skippedRow?C.teal:C.grayDim,cursor:"pointer",padding:"3px 6px",fontSize:11,fontWeight:700}}>{skippedRow ? t("gig.in") : t("gig.out")}</button>
                   </div>
                 </div>
                 )}

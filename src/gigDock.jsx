@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { C, glassStyle } from "./core";
 import { GigMetronome } from "./gig";
 import { songNotes } from "./chart";
+import { useI18n } from "./i18n.jsx";
 
 const METERS = ["4/4", "3/4", "6/8", "2/4", "5/4"];
 
@@ -9,6 +10,7 @@ function TapTempo({ onBpm }) {
   const taps = useRef([]);
   const [flash, setFlash] = useState(false);
   const [shown, setShown] = useState(null);
+  const { t } = useI18n();
   const tap = (e) => {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     const now = performance.now();
@@ -27,7 +29,7 @@ function TapTempo({ onBpm }) {
     }
   };
   return (
-    <button type="button" onPointerDown={tap} title="Tempo klopfen"
+    <button type="button" onPointerDown={tap} title={t("gig.tap")}
       style={{
         ...glassStyle({ borderRadius: 999, background: flash ? "rgba(92,200,184,0.45)" : "rgba(22,30,34,0.55)" }),
         color: C.teal,
@@ -51,6 +53,7 @@ function rowId(song) {
 }
 
 export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChartText, narrow, onNext, showClick, stack, onTapBpm, onCycleMeter, onMetronome }) {
+  const { t } = useI18n();
   const disabled = !nextSong || (current && rowId(nextSong) === rowId(current));
   const clickSize = stack ? 124 : (narrow ? 112 : 148);
   const noteLines = nextSong
@@ -60,7 +63,7 @@ export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChar
     <>
       <div style={{ flex: stack ? 1 : "0 1 46%", minWidth:0 }}>
         <div style={{ fontSize:11, fontWeight:800, letterSpacing:"0.18em", textTransform:"uppercase", color:C.teal }}>
-          {current ? (nextSong ? "Next" : "Letzter Song") : "Start"}
+          {current ? (nextSong ? t("gig.next") : t("gig.last")) : t("gig.start")}
         </div>
         <div style={{ fontFamily:"'Raleway',sans-serif", fontWeight:800, fontSize: stack ? 18 : (narrow ? 22 : 28), letterSpacing:"-0.02em", lineHeight:1.12, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", marginTop:2, color:C.white }}>
           {nextSong ? nextSong.title : "\u2014"}
@@ -94,7 +97,7 @@ export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChar
           }}>{line}</div>
         )) : (
           <div style={{ fontFamily:"'Raleway',sans-serif", fontWeight:600, fontSize:13, color:C.grayDim }}>
-            {nextSong ? "Keine Notiz" : ""}
+            {nextSong ? t("common.noNote") : ""}
           </div>
         )}
       </div>
@@ -120,7 +123,7 @@ export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChar
             gap:8,
           }}>
             <TapTempo onBpm={onTapBpm}/>
-            <button type="button" onClick={(e)=>{ e.stopPropagation(); if (onCycleMeter) onCycleMeter(); }} title="Taktart"
+            <button type="button" onClick={(e)=>{ e.stopPropagation(); if (onCycleMeter) onCycleMeter(); }} title={t("gig.meter")}
               style={{
                 ...glassStyle({ borderRadius: 999, background: "rgba(22,30,34,0.55)" }),
                 color: C.white,
