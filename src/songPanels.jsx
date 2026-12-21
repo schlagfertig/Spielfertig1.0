@@ -50,11 +50,15 @@ function SongFold({ notes, lyrics, notesOpen, lyricsOpen, border, compact, onEdi
   );
 }
 
-function FoldBtn({ on, title, kind, icon, onClick }) {
-  const mark = kind === "lyrics" ? "Tx" : kind === "notes" ? "N" : (icon || "·");
+function FoldBtn({ on, title, kind, icon, onClick, marker, label }) {
+  const mark = label || (kind === "lyrics" ? "Tx" : kind === "notes" ? "N" : (icon || "·"));
   return (
     <button
-      onClick={e=>{ e.stopPropagation(); onClick(); }}
+      type="button"
+      data-marker={marker || undefined}
+      aria-label={title}
+      aria-pressed={!!on}
+      onClick={e=>{ e.stopPropagation(); if (onClick) onClick(); }}
       title={title}
       style={{
         background: on ? "rgba(0,0,0,0.12)" : "transparent",
@@ -62,10 +66,12 @@ function FoldBtn({ on, title, kind, icon, onClick }) {
         borderRadius: 4,
         color: on ? "#000" : "inherit",
         cursor: "pointer",
-        fontSize: 12,
+        fontSize: label ? 11 : 12,
         fontWeight: 800,
         letterSpacing: "0.04em",
-        padding: "4px 7px",
+        textTransform: label ? "uppercase" : undefined,
+        padding: label ? "6px 8px" : "4px 7px",
+        minHeight: label ? 32 : undefined,
         flexShrink: 0,
         fontFamily: "inherit",
       }}

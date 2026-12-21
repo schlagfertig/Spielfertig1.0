@@ -238,6 +238,10 @@ const ROWS = [
   ["chart.ending", "Ende", "Ending"],
   ["chart.endingPh", "Hit auf 1, Rit., Fermate…", "Hit on 1, rit., fermata…"],
   ["chart.endPrefix", "Ende: {text}", "End: {text}"],
+  ["chart.popupOpen", "Songablauf", "Song form"],
+  ["chart.popupMark", "Ablauf", "Form"],
+  ["chart.popupClose", "Songablauf schließen", "Close song form"],
+  ["chart.popupAria", "Songablauf · {title}", "Song form · {title}"],
   ["chart.durationOpen", "Dauer offen", "Length unknown"],
 
   ["share.title", "Ablauf einfügen", "Paste a form"],
@@ -274,6 +278,8 @@ const ROWS = [
   ["prefs.click", "⏱ Click", "⏱ Click"],
   ["prefs.drummer", "🥁 Drummer", "🥁 Drummer"],
   ["prefs.chart", "▦ Chart", "▦ Chart"],
+  ["prefs.chartPopup", "▣ Pop-up", "▣ Pop-up"],
+  ["prefs.chartPopupTitle", "Songablauf als Pop-up — die Setlist bleibt kompakt", "Song form as a pop-up — the setlist stays compact"],
 
   ["setlists.title", "Setlists", "Setlists"],
   ["setlists.new", "+ Neue Setlist", "+ New setlist"],

@@ -6,8 +6,10 @@ import { GigMetronome, BpmBadge } from "./gig";
 import { GigDock } from "./gigDock";
 import { GigNowCard } from "./gigNow";
 import { SongFold, FoldBtn } from "./songPanels";
-import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
+import { useViewPrefs, ViewPrefBar, ChartPopupToggle } from "./viewPrefs";
 import { hasChart, songChart, songNotes, chartSummary } from "./chart";
+import { ChartFoldButton, ChartPopup } from "./chartPopup.jsx";
+import { chartIdAfterPlayheadChange, chartIdAfterToggle, showChartButton } from "./chartPopup.js";
 import { useWakeLock } from "./wakeLock";
 import { SetlistOverview, SurfaceToggle, joinSetlist } from "./overview";
 import { LangToggle, useI18n } from "./i18n.jsx";
@@ -27,6 +29,7 @@ function SharedView({ playlistId }) {
   const [lyricsId, setLyricsId] = useState(null);
   const [notesId, setNotesId]   = useState(null);
   const [currentId, setCurrentId] = useState(null);
+  const [chartSongId, setChartSongId] = useState(null);
   const [prefs, togglePref]     = useViewPrefs();
   const narrow = useIsNarrow();
   const [headOpen, setHeadOpen] = useState(false);
@@ -92,6 +95,14 @@ function SharedView({ playlistId }) {
     return () => { cancelled = true; };
   },[playlistId]);
 
+  const playheadKey = String(activeSet || "") + "\0" + String(currentId || "");
+  const playheadRef = useRef(playheadKey);
+  useEffect(() => {
+    const prev = playheadRef.current;
+    playheadRef.current = playheadKey;
+    setChartSongId(cur => chartIdAfterPlayheadChange(cur, prev, playheadKey));
+  }, [playheadKey]);
+
   useEffect(() => {
     if (!currentId) return;
     const list = listRef.current;
@@ -149,6 +160,13 @@ function SharedView({ playlistId }) {
     setCurrentId(null);
     setLyricsId(null);
     setNotesId(null);
+  };
+  const toggleChart = (song) => {
+    setChartSongId(cur => chartIdAfterToggle(cur, rowId(song)));
+  };
+  const toggleDisplay = (key) => {
+    if (key === "chart" || key === "chartPopup") setChartSongId(null);
+    togglePref(key);
   };
 
   const fontStyle = { fontFamily:"'Raleway',sans-serif" };
@@ -217,11 +235,12 @@ function SharedView({ playlistId }) {
             }}>{label}</button>
             );
           })}
+          {!showExtra && <ChartPopupToggle dock on={!!prefs.chartPopup} onClick={() => toggleDisplay("chartPopup")} />}
         </div>
         {showExtra && (
           <div style={{ padding:"8px 14px 10px", background:"#161a1d" }}>
             <div style={{ color:C.grayDim, fontSize:9, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:6 }}>{t("common.display")}</div>
-            <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
+            <ViewPrefBar prefs={prefs} toggle={toggleDisplay} showDrummer={multiDrummer} showChartPopup />
           </div>
         )}
       </div>
@@ -240,6 +259,8 @@ function SharedView({ playlistId }) {
               const dCol = drummerColor(song.drummer);
               const notes = songNotes(song);
               const chart = songChart(song);
+              const chartBtn = !skippedRow && showChartButton(prefs, hasChart(chart));
+              const chartOpen = chartBtn && chartSongId != null && String(chartSongId) === String(id);
               const notesOpen = !skippedRow && prefs.notes && notesId===id;
               const lyricsOpen = !skippedRow && prefs.lyrics && lyricsId===id;
               const foldOpen = (notesOpen && notes) || (lyricsOpen && song.lyrics);
@@ -261,6 +282,8 @@ function SharedView({ playlistId }) {
                     onLyrics={()=>setLyricsId(x=>x===id?null:id)}
                     onEdit={()=>{}}
                     onSkip={(e)=>toggleSkip(id,e)}
+                    chartOpen={chartOpen}
+                    onChart={()=>toggleChart(song)}
                   />
                 ) : (
                 <div onClick={()=>pickSong(song)} style={{ background:skippedRow?"#161a1d":(isNext?C.bgNext:st.bg), border:"2px solid "+(skippedRow?"#3a454b":isNext?C.borderNext:st.border), borderRadius: foldOpen?"7px 7px 0 0":7, padding:"9px 13px", display:"flex", alignItems:"center", gap:10, opacity, cursor: skippedRow?"default":"pointer" }}>
@@ -274,6 +297,7 @@ function SharedView({ playlistId }) {
                     {preview&&<div style={{ color:"#bbb", fontSize:12, fontStyle:"italic", marginTop:2, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{preview}</div>}
                   </div>
                   <div style={{ display:"flex", alignItems:"center", gap:8, flexShrink:0, marginLeft:"auto" }}>
+                    {chartBtn && <ChartFoldButton open={chartOpen} onClick={()=>toggleChart(song)} />}
                     {prefs.lyrics && song.lyrics && !skippedRow && <FoldBtn on={lyricsOpen} title={t("common.lyrics")} kind="lyrics" onClick={()=>setLyricsId(x=>x===id?null:id)}/>}
                     {prefs.click && song.bpm>0 && !skippedRow && (
                       showClickDock ? <BpmBadge bpm={song.bpm} size={50}/> : <GigMetronome bpm={song.bpm} size={50}/>
@@ -289,6 +313,12 @@ function SharedView({ playlistId }) {
               );
             })}
       </div>
+      {(() => {
+        const popupSong = chartSongId == null ? null : songsInSet.find(s => String(rowId(s)) === String(chartSongId));
+        const popupChart = popupSong ? songChart(popupSong) : null;
+        if (!popupSong || skipSet.has(rowId(popupSong)) || !showChartButton(prefs, hasChart(popupChart))) return null;
+        return <ChartPopup song={popupSong} chart={popupChart} onClose={() => setChartSongId(null)} />;
+      })()}
       {showDock && (
         <GigDock
           current={current}
@@ -296,7 +326,7 @@ function SharedView({ playlistId }) {
           bpmNow={bpmNow}
           bpmNext={bpmNext}
           bpmDelta={bpmDelta}
-          nextChartText={nextChartText}
+          nextChartText={prefs.chartPopup ? "" : nextChartText}
           narrow={narrow}
           stack={narrow}
           showClick={showClickDock}
