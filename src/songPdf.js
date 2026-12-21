@@ -1,5 +1,6 @@
 import { getBandLogo, getLogo, setDrummerName } from "./core";
 import { chartPrintText, hasChart, songChart, songNotes } from "./chart";
+import { formatLongDate, setLabel, translate } from "./i18n.js";
 
 function esc(s) {
   return String(s == null ? "" : s)
@@ -13,12 +14,17 @@ function nl(s) {
 }
 
 function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options) {
+  const lang = options && typeof options.lang === "string" ? options.lang : "de";
+  const code = lang === "en" ? "en" : "de";
+  const tr = (key, vars) => translate(code, key, vars);
   const showDrummer = !(options && options.showDrummer === false);
   const ps = playlistSongs.filter(p => p.playlist_id === playlist.id);
   const regularSets = ["Set 1", "Set 2", "Set 3"].filter(s => ps.some(p => p.set_name === s));
   const zugaben = ps.filter(p => p.set_name === "Zugaben").sort((a, b) => a.position - b.position);
   const teal = "#5cc8b8";
-  const date = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" });
+  const now = new Date();
+  const todayIso = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  const date = formatLongDate(todayIso, code);
   const logo = getLogo();
   const bandLogo = getBandLogo(bandName);
 
@@ -32,7 +38,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
       + "<div class='main'><div class='stitle'>" + esc(s.title) + "</div>"
       + "<div class='sartist'>" + esc(s.artist || "") + "</div></div>"
       + "<div class='click'>" + (s.bpm ? s.bpm : "") + "</div>"
-      + "<div class='chart'>" + (hasChart(chart) ? esc(chartPrintText(chart)) : "") + "</div>"
+      + "<div class='chart'>" + (hasChart(chart) ? esc(chartPrintText(chart, code)) : "") + "</div>"
       + "<div class='notes'>" + (notes ? nl(notes) : "") + "</div>"
       + "<div class='lyrics'>" + (s.lyrics ? nl(s.lyrics) : "") + "</div>"
       + (showDrummer ? "<div class='drummer'>" + esc(setDrummerName(setDrummers, playlist.id, p.set_name) || s.drummer || "") + "</div>" : "")
@@ -46,7 +52,7 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
     const isLast = si === regularSets.length - 1;
     const zugDrum = setDrummerName(setDrummers, playlist.id, "Zugaben");
     const extra = (isLast && zugaben.length)
-      ? "<div class='zusep'>● ZUGABEN" + (showDrummer && zugDrum ? " · " + esc(zugDrum) : "") + " ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
+      ? "<div class='zusep'>" + tr("set.encoreMark") + (showDrummer && zugDrum ? " · " + esc(zugDrum) : "") + " ●</div>" + zugaben.map((p, i) => songRow(p, i)).join("")
       : "";
     const n = items.length + (isLast ? zugaben.length : 0);
     pages += "<section class='page" + (isLast ? "" : " brk") + "' data-count='" + n + "'>"
@@ -61,12 +67,12 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
       +   "<div class='hinfo'>" + esc(playlist.name) + " · " + date + "</div></div>"
       + "</header>"
       + "<div class='seal'></div>"
-      + "<div class='settitle'>" + esc(set) + (showDrummer && setDrum ? " · " + esc(setDrum) : "") + " <span class='setcount'>" + items.length + " Songs</span></div>"
+      + "<div class='settitle'>" + esc(setLabel(set, code)) + (showDrummer && setDrum ? " · " + esc(setDrum) : "") + " <span class='setcount'>" + esc(tr("pdf.songs", { n: items.length })) + "</span></div>"
       + "<div class='songs'>"
       + items.map((p, i) => songRow(p, i)).join("")
       + extra
       + "</div>"
-      + "<footer class='footer'>SCHLAGFERTIG‽ · Thomas Schuster · ZEIT FÜR GUTEN SOUND</footer>"
+      + "<footer class='footer'>SCHLAGFERTIG‽ · Thomas Schuster · " + esc(tr("pdf.footer")) + "</footer>"
       + "</section>";
   });
 
@@ -141,13 +147,13 @@ function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDr
     + "}"
     + "</style></head><body>"
     + "<div class='toolbar'>"
-    +   "<span class='lab'>Ansicht</span>"
-    +   "<button class='chip' data-k='notes'>Notizen</button>"
-    +   "<button class='chip' data-k='lyrics'>Lyrics</button>"
-    +   "<button class='chip' data-k='click'>Click / BPM</button>"
-    +   (showDrummer ? "<button class='chip' data-k='drummer'>Drummer</button>" : "") + "<button class='chip' data-k='chart'>Chart</button>"
-    +   "<div class='act'><button onclick='window.print()'>Drucken</button>"
-    +   "<button class='ghost' onclick='window.close()'>Schließen</button></div>"
+    +   "<span class='lab'>" + esc(tr("pdf.view")) + "</span>"
+    +   "<button class='chip' data-k='notes'>" + esc(tr("pdf.notes")) + "</button>"
+    +   "<button class='chip' data-k='lyrics'>" + esc(tr("pdf.lyrics")) + "</button>"
+    +   "<button class='chip' data-k='click'>" + esc(tr("pdf.click")) + "</button>"
+    +   (showDrummer ? "<button class='chip' data-k='drummer'>" + esc(tr("pdf.drummer")) + "</button>" : "") + "<button class='chip' data-k='chart'>" + esc(tr("pdf.chart")) + "</button>"
+    +   "<div class='act'><button onclick='window.print()'>" + esc(tr("pdf.print")) + "</button>"
+    +   "<button class='ghost' onclick='window.close()'>" + esc(tr("pdf.close")) + "</button></div>"
     + "</div>"
     + pages
     + "<script>"

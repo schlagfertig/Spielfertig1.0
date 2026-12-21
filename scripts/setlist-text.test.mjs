@@ -91,11 +91,11 @@ assert(!pdfSrc.includes("skip"), "print view does not drop skipped songs");
 assert(full.includes("Africa") && full.includes("Billie Jean") && full.includes("September") && full.includes("Rosanna"), "every song the print view would list is in the text");
 
 const editorSrc = readFileSync(new URL("../src/playlistEditor.jsx", import.meta.url), "utf8");
-const pdfAt = editorSrc.indexOf('label="PDF"');
-const shareAt = editorSrc.indexOf('label="Teilen"');
-const linkAt = editorSrc.indexOf('label="Link"');
+const pdfAt = editorSrc.indexOf('t("editor.pdf")');
+const shareAt = editorSrc.indexOf('t("editor.share")');
+const linkAt = editorSrc.indexOf('t("editor.link")');
 assert(pdfAt > -1 && shareAt > pdfAt && linkAt > shareAt, "Teilen sits next to PDF, the member link keeps its own button");
-assert(editorSrc.includes('show("Setlist kopiert")'), "clipboard fallback uses the existing toast");
+assert(editorSrc.includes('show(t("editor.copied"))'), "clipboard fallback uses the existing toast");
 assert(editorSrc.includes("isShareCancel"), "a cancelled share is not treated as a failure");
 assert(!readFileSync(new URL("../src/setlistText.js", import.meta.url), "utf8").includes("sb."), "share text does not touch stored data");
 

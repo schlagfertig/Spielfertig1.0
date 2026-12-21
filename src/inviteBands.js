@@ -12,8 +12,9 @@ function manageableBands(bands, user, members, current) {
   return list;
 }
 
-function inviteButtonLabel(count) {
+function inviteButtonLabel(count, lang) {
   const n = Number(count) || 0;
+  if (lang === "en") return "Invite to " + n + " " + (n === 1 ? "band" : "bands");
   const word = n === 1 ? "Band" : "Bands";
   return "in " + n + " " + word + " einladen";
 }
@@ -36,11 +37,12 @@ function partitionInviteTargets(targets, addr, members, invites) {
   return { fresh, skipped };
 }
 
-function joinNames(names) {
+function joinNames(names, lang) {
   const list = (names || []).filter(Boolean);
+  const and = lang === "en" ? " and " : " und ";
   if (list.length <= 1) return list[0] || "";
-  if (list.length === 2) return list[0] + " und " + list[1];
-  return list.slice(0, -1).join(", ") + " und " + list[list.length - 1];
+  if (list.length === 2) return list[0] + and + list[1];
+  return list.slice(0, -1).join(", ") + and + list[list.length - 1];
 }
 
 function isInviteRlsBlock(row) {
@@ -55,11 +57,21 @@ function inviteRowOk(row) {
   return !!(row && row.id != null);
 }
 
-function inviteResultMessage({ invited, skipped, failed }) {
+function inviteResultMessage(input, lang) {
+  const invitedNames = (input && input.invited) || [];
+  const skippedNames = (input && input.skipped) || [];
+  const failedRows = (input && input.failed) || [];
   const bits = [];
-  const invitedNames = invited || [];
-  const skippedNames = skipped || [];
-  const failedRows = failed || [];
+  if (lang === "en") {
+    if (invitedNames.length) bits.push("invited to " + invitedNames.length + " " + (invitedNames.length === 1 ? "band" : "bands"));
+    if (skippedNames.length) bits.push("already in " + joinNames(skippedNames, "en"));
+    const rls = failedRows.filter(f => f && f.rls).map(f => f.name).filter(Boolean);
+    const other = failedRows.filter(f => f && !f.rls).map(f => f.name).filter(Boolean);
+    if (rls.length) bits.push("didn't work for " + joinNames(rls, "en") + ", sharing doesn't allow it");
+    if (other.length) bits.push("didn't work for " + joinNames(other, "en"));
+    if (!bits.length) return "That didn't work";
+    return bits.join(", ");
+  }
   if (invitedNames.length) {
     const word = invitedNames.length === 1 ? "Band" : "Bands";
     bits.push("in " + invitedNames.length + " " + word + " eingeladen");
@@ -79,7 +91,7 @@ async function insertInvite(client, bandId, email, role) {
   return row;
 }
 
-async function inviteToBands(client, { targets, addr, role, members, invites }) {
+async function inviteToBands(client, { targets, addr, role, members, invites, lang }) {
   const { fresh, skipped } = partitionInviteTargets(targets, addr, members, invites);
   const invited = [];
   const failed = [];
@@ -98,7 +110,7 @@ async function inviteToBands(client, { targets, addr, role, members, invites }) 
     invited,
     skipped: skippedNames,
     failed,
-    message: inviteResultMessage({ invited, skipped: skippedNames, failed }),
+    message: inviteResultMessage({ invited, skipped: skippedNames, failed }, lang),
   };
 }
 

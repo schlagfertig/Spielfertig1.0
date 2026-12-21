@@ -44,9 +44,9 @@ export function sumDurations(songs) {
   return { total, known, missing };
 }
 
-export function durationLabel(songs) {
+export function durationLabel(songs, lang) {
   const { total, missing } = sumDurations(songs);
-  if (!total) return missing ? "Dauer offen" : "";
+  if (!total) return missing ? (lang === "en" ? "Length unknown" : "Dauer offen") : "";
   return formatDuration(total) + (missing ? " +" : "");
 }
 

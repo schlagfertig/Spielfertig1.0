@@ -10,6 +10,7 @@ import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialtie
 import { useWakeLock } from "./wakeLock";
 import { hapticTap } from "./haptics";
 import { isPedalTypingTarget, pedalKeyDecision, pedalNeighbor, pedalShouldSwallow } from "./gigPedal";
+import { LangToggle, useI18n } from "./i18n.jsx";
 import {
   skipStorageKey, playNextStorageKey,
   parseSkipped, toggleSkipped, parsePlayNext, serializePlayNext, togglePlayNext,
@@ -52,6 +53,7 @@ function menuBtn(on) {
 }
 
 function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPress, shellStyle, children }) {
+  const { t } = useI18n();
   const rootRef = useRef(null);
   const skipRef = useRef(onSkip);
   const queueRef = useRef(onQueue);
@@ -63,7 +65,12 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState(false);
   const suppress = useRef(false);
-  const reveal = revealFor(offset, skipped, queued);
+  const reveal = revealFor(offset, skipped, queued, {
+    on: t("gig.on"),
+    off: t("gig.off"),
+    undo: t("gig.undo"),
+    next: t("gig.playNext"),
+  });
 
   useEffect(() => {
     const root = rootRef.current;
@@ -206,10 +213,10 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
             style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", display: "flex", gap: 6, zIndex: 4 }}
           >
             <button type="button" onClick={() => { setMenu(false); skipRef.current(); }} style={menuBtn(skipped)}>
-              {skipped ? "An" : "Aus"}
+              {skipped ? t("gig.on") : t("gig.off")}
             </button>
             <button type="button" onClick={() => { setMenu(false); queueRef.current(); }} style={menuBtn(queued)}>
-              {queued ? "Rückgängig" : "Als Nächstes"}
+              {queued ? t("gig.undo") : t("gig.playNext")}
             </button>
           </div>
         )}
@@ -219,6 +226,7 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
 }
 
 function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, activeSet, onSetChange, theme, toggleTheme, onClose, canEdit, onRefresh }) {
+  const { t, lang } = useI18n();
   useSwipeBack(onClose);
   const [currentSongId, setCurrentSongId] = useState(null);
   const [gigLyricsId, setGigLyricsId] = useState(null);
@@ -403,13 +411,14 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
     <div style={{ position: "fixed", inset: 0, background: C.bg, zIndex: 200, display: "flex", flexDirection: "column", overflow: "hidden", paddingTop: offline ? 34 : 0, boxSizing: "border-box" }}>
       <div style={{ background: C.bgCard, flexShrink: 0 }}>
         <div style={{ padding: narrow ? "8px 12px" : "10px 16px", display: "flex", alignItems: "center", gap: 8 }}>
-          <button onClick={onClose} title="Gig-Mode schließen" style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: 8, color: C.teal, cursor: "pointer", fontSize: 26, lineHeight: 1, padding: "6px 14px", flexShrink: 0 }}>✕</button>
+          <button onClick={onClose} title={t("gig.close")} style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: 8, color: C.teal, cursor: "pointer", fontSize: 26, lineHeight: 1, padding: "6px 14px", flexShrink: 0 }}>✕</button>
+          <LangToggle/>
           {showExtra && (
-            <button onClick={toggleTheme} title="Hell/Dunkel" style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: "50%", color: C.teal, cursor: "pointer", fontSize: 18, width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>{theme === "dark" ? "☀️" : "🌙"}</button>
+            <button onClick={toggleTheme} title={t("common.themeShort")} style={{ background: "transparent", border: "1px solid " + C.tealBorder, borderRadius: "50%", color: C.teal, cursor: "pointer", fontSize: 18, width: 40, height: 40, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>{theme === "dark" ? "☀️" : "🌙"}</button>
           )}
           <div style={{ flex: 1, minWidth: 0, color: C.white, fontWeight: 400, fontSize: narrow ? 18 : 24, fontFamily: "'Bebas Neue',cursive", letterSpacing: "0.05em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{playlist.name}</div>
           {screenOn && (
-            <span title="Bildschirm bleibt an" aria-label="Bildschirm bleibt an" style={{ width: 7, height: 7, borderRadius: "50%", background: C.teal, flexShrink: 0 }} />
+            <span title={t("gig.screenOn")} aria-label={t("gig.screenOn")} style={{ width: 7, height: 7, borderRadius: "50%", background: C.teal, flexShrink: 0 }} />
           )}
           {narrow && <HeadToggle open={headOpen} onClick={() => setHeadOpen(o => !o)} />}
         </div>
@@ -420,7 +429,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           padding: narrow ? "8px 12px" : "8px 16px",
           display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center"
         }}>
-          <div style={{ color: C.teal, fontSize: 9, fontWeight: 800, letterSpacing: "0.16em", textTransform: "uppercase", marginRight: 4 }}>Sets</div>
+          <div style={{ color: C.teal, fontSize: 9, fontWeight: 800, letterSpacing: "0.16em", textTransform: "uppercase", marginRight: 4 }}>{t("common.sets")}</div>
           {gigTabs.map(set => {
             const n = setCounts[set] || 0;
             const isLast = set === lastRegular && encoreCount > 0;
@@ -441,7 +450,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
         </div>
         {showExtra && (
           <div style={{ padding: narrow ? "8px 12px 10px" : "8px 16px 10px", background: "#161a1d", borderBottom: "1px solid #151515" }}>
-            <div style={{ color: C.grayDim, fontSize: 9, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 6 }}>Anzeige</div>
+            <div style={{ color: C.grayDim, fontSize: 9, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 6 }}>{t("common.display")}</div>
             <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
           </div>
         )}
@@ -452,7 +461,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
             background: C.tealDim, border: "1px solid " + C.tealBorder, color: C.teal,
             borderRadius: 8, padding: "8px 10px", fontSize: 12, fontWeight: 700,
             textAlign: "left", cursor: "pointer", fontFamily: "inherit", lineHeight: 1.35,
-          }}>Tipp: Song nach links wischen = aus, nach rechts = als Nächstes</button>
+          }}>{t("gig.swipeHint")}</button>
         )}
         {orderedSongs.map((song, i) => {
           const skippedRow = isSkipped(song);
@@ -494,7 +503,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                   fontSize: 18,
                   letterSpacing: "0.14em",
                   textAlign: "center"
-                }}>● ZUGABEN{multiDrummer && setDrummerName(setDrummers, playlist.id, "Zugaben") ? " · " + setDrummerName(setDrummers, playlist.id, "Zugaben") : ""} ●</div>
+                }}>{t("set.encoreMark")}{multiDrummer && setDrummerName(setDrummers, playlist.id, "Zugaben") ? " · " + setDrummerName(setDrummers, playlist.id, "Zugaben") : ""} ●</div>
               )}
               {isCurrent ? (
                 <GigNowCard
@@ -548,10 +557,10 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                           border: "1px solid " + C.tealBorder, borderRadius: 4,
                           padding: "1px 5px", fontSize: 10, fontWeight: 800,
                           letterSpacing: "0.04em",
-                        }}>nächster</span>
+                        }}>{t("gig.queued")}</span>
                       )}
                       <div style={{ color: C.textMute, fontSize: 11, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-                        {skippedRow ? "gestrichen" : song.artist}
+                        {skippedRow ? t("gig.cut") : song.artist}
                       </div>
                     </div>
                     {preview && !skippedRow && (
@@ -562,10 +571,10 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                     {notes && !skippedRow && (
-                      <FoldBtn on={notesOpen} title={notesOpen ? "Notiz schließen" : "Notiz hinterlegt"} icon="📝" onClick={() => setGigNotesId(id => id === song.ps_id ? null : song.ps_id)} />
+                      <FoldBtn on={notesOpen} title={notesOpen ? t("gig.noteClose") : t("gig.noteOpen")} icon="📝" onClick={() => setGigNotesId(id => id === song.ps_id ? null : song.ps_id)} />
                     )}
                     {prefs.lyrics && song.lyrics && !skippedRow && (
-                      <FoldBtn on={lyricsOpen} title="Lyrics" icon="📓" onClick={() => setGigLyricsId(id => id === song.ps_id ? null : song.ps_id)} />
+                      <FoldBtn on={lyricsOpen} title={t("common.lyrics")} icon="📓" onClick={() => setGigLyricsId(id => id === song.ps_id ? null : song.ps_id)} />
                     )}
                     {prefs.click && song.bpm > 0 && (
                       <div title={song.bpm + " BPM"} style={{
@@ -574,7 +583,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                       }}>{song.bpm}</div>
                     )}
                     {canEdit && (
-                      <button onClick={(e) => openNotesEdit(song, e)} title="Notizen bearbeiten"
+                      <button onClick={(e) => openNotesEdit(song, e)} title={t("gig.editNotes")}
                         style={{ background: "transparent", border: "1px solid #333", borderRadius: 4, color: C.gray, cursor: "pointer", padding: "4px 7px", fontSize: 14 }}>✎</button>
                     )}
                   </div>
@@ -643,11 +652,11 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
         />
       )}
       {editSong && (
-        <Modal title={"Notizen · " + editSong.title} onClose={() => setEditSong(null)}>
+        <Modal title={t("gig.notesTitle", { title: editSong.title })} onClose={() => setEditSong(null)}>
           {/* Notizen only. Der Chart-Editor und der Ablauf-Import sitzen im Song-Dialog. */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Field value={editNotes} onChange={setEditNotes} rows={8} placeholder={"z.B. Count-In\nBD auf 1\nSchluss: Keys"} />
-            <Btn full disabled={editSaving} onClick={saveNotes}>{editSaving ? "Speichere…" : "Speichern"}</Btn>
+            <Field value={editNotes} onChange={setEditNotes} rows={8} placeholder={t("common.exampleNotes")} />
+            <Btn full disabled={editSaving} onClick={saveNotes}>{editSaving ? t("common.saving") : t("common.save")}</Btn>
           </div>
         </Modal>
       )}

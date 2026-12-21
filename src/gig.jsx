@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { C } from "./core";
 import { useMetronome } from "./audio";
+import { useI18n } from "./i18n.jsx";
 
 function BpmBadge({ bpm, size=44 }) {
   const n = Math.max(11, Math.round(size * 0.32));
@@ -14,6 +15,7 @@ function BpmBadge({ bpm, size=44 }) {
 }
 
 function GigMetronome({ bpm, autoStart, size=44, now=false, accent, meter, onUserToggle }) {
+  const { t } = useI18n();
   const { active, beat, beatIndex, accent: downbeat, toggle, start, stop } = useMetronome(bpm, meter || "4/4");
   const userMuted = useRef(false);
   const owned = useRef(false);
@@ -55,7 +57,7 @@ function GigMetronome({ bpm, autoStart, size=44, now=false, accent, meter, onUse
   const bpmSize = Math.max(12, Math.round(size * (large ? 0.36 : 0.34)));
   const labelSize = Math.max(8, Math.round(size * 0.11));
   return (
-    <button onClick={onToggle} title={(active?"Click aus":"Click an")+" ("+bpm+" BPM)"}
+    <button onClick={onToggle} title={(active ? t("gig.clickOff") : t("gig.clickOn")) + " (" + bpm + " BPM)"}
       style={{
         background: fill,
         border: (large ? 3 : 2) + "px solid " + ring,

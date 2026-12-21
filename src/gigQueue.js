@@ -96,9 +96,13 @@ export function swipeIntent(dx, width) {
   return "";
 }
 
-export function revealFor(dx, skipped, queued) {
-  if (dx <= -8) return { label: skipped ? "An" : "Aus", tone: skipped ? "grey" : "red" };
-  if (dx >= 8) return { label: queued ? "Rückgängig" : "Als Nächstes", tone: "teal" };
+export function revealFor(dx, skipped, queued, labels) {
+  const on = labels && labels.on ? labels.on : "An";
+  const off = labels && labels.off ? labels.off : "Aus";
+  const undo = labels && labels.undo ? labels.undo : "Rückgängig";
+  const next = labels && labels.next ? labels.next : "Als Nächstes";
+  if (dx <= -8) return { label: skipped ? on : off, tone: skipped ? "grey" : "red" };
+  if (dx >= 8) return { label: queued ? undo : next, tone: "teal" };
   return null;
 }
 

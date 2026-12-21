@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useI18n } from "./i18n.jsx";
+import { setLabel } from "./i18n.js";
 import { C, fmtDuration, sb, SETS, dStyle } from "./core";
 import { Btn, Badge } from "./ui";
 import { useMetronome } from "./audio";
@@ -6,11 +8,12 @@ import { SongFold, FoldBtn } from "./songPanels";
 import { ChartLine, packSpecialties, songNotes, songChart, songDuration } from "./chart";
 
 function DragHandle({ onPointerDown, roomy }) {
+  const { t } = useI18n();
   return (
     <div
       role="button"
-      aria-label="Ziehen zum Verschieben"
-      title="Ziehen zum Verschieben"
+      aria-label={t("row.drag")}
+      title={t("row.drag")}
       data-drag-handle="1"
       onPointerDown={(e) => { e.stopPropagation(); if (onPointerDown) onPointerDown(e); }}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -38,6 +41,7 @@ function DragHandle({ onPointerDown, roomy }) {
 }
 
 function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, onDrop, onDragOver, isDragging, dropActive, extra, showDrummer=true, tintDrummer=true, onGripPointerDown, onCardPointerDown, columns }) {
+  const { t } = useI18n();
   const st = tintDrummer ? dStyle(song.drummer) : { bg: C.bgCard, border: "#2f383d", badge: C.gray };
   const { active, beat, toggle } = useMetronome(song.bpm);
   const [showLyrics, setShowLyrics] = useState(false);
@@ -52,7 +56,7 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, on
   const showGrip = !!(grip || draggable);
   const gripEl = showGrip&&<DragHandle roomy={!!columns} onPointerDown={onGripPointerDown}/>;
   const bpmEl = song.bpm>0&&(
-    <button onClick={toggle} title={`${active?"Stop":"Start"} (${song.bpm} BPM)`}
+    <button onClick={toggle} title={`${active ? t("row.clickStop") : t("row.clickStart")} (${song.bpm} BPM)`}
       style={{ background:"transparent", border:pulseBorder, borderRadius: columns?16:"50%", width: columns?"auto":32, minWidth:32, height:32, flexShrink:0, cursor:"pointer", padding: columns?"0 6px 0 4px":0, display:"flex", alignItems:"center", justifyContent:"center", gap: columns?4:0, boxShadow:pulseGlow, transition:"border-color .05s,box-shadow .05s" }}>
       <div style={{ width:14, height:14, borderRadius:"50%", background:pulseColor, transition:"background .05s", boxShadow:beat?`0 0 6px 3px ${C.teal}`:"none", flexShrink:0 }}/>
       {columns&&<span style={{ color:active?C.teal:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:10, fontWeight:700 }}>{song.bpm}</span>}
@@ -73,11 +77,11 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, on
   const drumMark = columns && song.drummer && showDrummer && (
     <span style={{ color:st.badge, fontSize:10, fontWeight:800, letterSpacing:"0.08em", textTransform:"uppercase", flexShrink:0 }}>{song.drummer}</span>
   );
-  const notesEl = notes&&<FoldBtn on={showNotes} title="Notizen" icon="📝" onClick={()=>setShowNotes(v=>!v)}/>;
-  const lyricsEl = song.lyrics&&<FoldBtn on={showLyrics} title="Lyrics" icon="📓" onClick={()=>setShowLyrics(v=>!v)}/>;
+  const notesEl = notes&&<FoldBtn on={showNotes} title={t("row.notes")} icon="📝" onClick={()=>setShowNotes(v=>!v)}/>;
+  const lyricsEl = song.lyrics&&<FoldBtn on={showLyrics} title={t("common.lyrics")} icon="📓" onClick={()=>setShowLyrics(v=>!v)}/>;
   const iconHit = columns ? { minWidth:36, minHeight:36, padding:"4px 6px" } : null;
   const editEl = onEdit&&<button onClick={e=>{e.stopPropagation();onEdit(song);}} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0, ...iconHit }} onMouseEnter={e=>e.currentTarget.style.color=C.teal} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✎</button>;
-  const deleteEl = onDelete&&<button onClick={e=>{e.stopPropagation();onDelete(song);}} aria-label="Song entfernen" style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0, ...iconHit }} onMouseEnter={e=>e.currentTarget.style.color=C.red} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✕</button>;
+  const deleteEl = onDelete&&<button onClick={e=>{e.stopPropagation();onDelete(song);}} aria-label={t("row.remove")} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0, ...iconHit }} onMouseEnter={e=>e.currentTarget.style.color=C.red} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✕</button>;
   const titleButtonStyle = { flex:1, minWidth:0, display:"flex", flexDirection:"column", justifyContent:"center", background:"transparent", border:"none", padding:"2px 0", margin:0, textAlign:"left", cursor: onEdit ? "pointer" : "default", fontFamily:"inherit", color:"inherit" };
   const titleBlock = (
     <>
@@ -96,7 +100,7 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, on
           <div style={{ display:"flex", alignItems:"stretch", gap:6, minWidth:0 }}>
             {posEl}{gripEl}
             {onEdit ? (
-              <button type="button" onClick={()=>onEdit(song)} aria-label={(song.title || "Song") + " bearbeiten"} style={titleButtonStyle}>{titleBlock}</button>
+              <button type="button" onClick={()=>onEdit(song)} aria-label={t("row.editAria", { title: song.title || t("overview.songFallback") })} style={titleButtonStyle}>{titleBlock}</button>
             ) : (
               <div style={{ flex:1, minWidth:0, display:"flex", flexDirection:"column", justifyContent:"center" }}>{titleBlock}</div>
             )}
@@ -114,6 +118,7 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, on
 }
 
 function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, saving, showDrummer=true, tintDrummer=true, canEdit=true, draggable, grip, onDragStart, onDrop, onDragOver, isDragging, dropActive, onGripPointerDown, onCardPointerDown, columns }) {
+  const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
   const [newSet, setNewSet] = useState(song.set_name);
   const [newPos, setNewPos] = useState(String(song.position));
@@ -158,28 +163,28 @@ function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, 
         onEdit={canEdit?(()=>{ setNewSet(song.set_name); setNewPos(String(song.position)); setNotes(songNotes(song)); setOpen(!open); }):undefined}/>
       {open&&(
         <div style={{ position:"absolute", right:0, top:"100%", zIndex:100, background:"#2f383d", border:"1px solid "+C.tealBorder, borderRadius:8, padding:14, minWidth:220, boxShadow:"0 8px 32px rgba(0,0,0,.8)" }}>
-          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:10 }}>Verschieben nach</div>
+          <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:10 }}>{t("row.moveTo")}</div>
           <div style={{ display:"flex", gap:8, marginBottom:10 }}>
             <div style={{ flex:1 }}>
-              <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>SET</div>
+              <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>{t("row.set")}</div>
               <select value={newSet} onChange={e=>setNewSet(e.target.value)}
                 style={{ background:"#161a1d", border:"1px solid #333", color:C.white, borderRadius:4, padding:"7px 8px", fontSize:12, fontFamily:"inherit", width:"100%" }}>
-                {SETS.map(s=><option key={s} value={s}>{s}</option>)}
+                {SETS.map(s=><option key={s} value={s}>{setLabel(s, lang)}</option>)}
               </select>
             </div>
             <div style={{ width:64 }}>
-              <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>PLATZ</div>
+              <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>{t("row.slot")}</div>
               <input type="number" min="1" value={newPos} onChange={e=>setNewPos(e.target.value)}
                 style={{ background:"#161a1d", border:"1px solid #333", color:C.white, borderRadius:4, padding:"7px 8px", fontSize:13, fontFamily:"'Space Mono',monospace", width:"100%", textAlign:"center" }}/>
             </div>
           </div>
           <div style={{ marginBottom:10 }}>
-            <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>NOTIZEN</div>
-            <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder={"z.B. Count-In\nBD auf 1\nSchluss: Keys"} rows={5}
+            <div style={{ color:C.grayDim, fontSize:10, marginBottom:4 }}>{t("common.notes").toUpperCase()}</div>
+            <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder={t("common.exampleNotes")} rows={5}
               style={{ background:"#161a1d", border:"1px solid #333", color:C.white, borderRadius:4, padding:"7px 8px", fontSize:12, fontFamily:"inherit", width:"100%", resize:"vertical", lineHeight:1.5 }}/>
           </div>
           <div style={{ display:"flex", gap:6 }}>
-            <Btn variant="ghost" size="sm" onClick={()=>setOpen(false)}>Abbrechen</Btn>
+            <Btn variant="ghost" size="sm" onClick={()=>setOpen(false)}>{t("common.cancel")}</Btn>
             <Btn size="sm" onClick={apply} disabled={saving}>OK ✓</Btn>
           </div>
         </div>

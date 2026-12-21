@@ -203,14 +203,14 @@ async function run() {
   const gigSrc = readFileSync(new URL("../src/gigMode.jsx", import.meta.url), "utf8");
   assert(appSrc.includes("consumeAddressBarShare"), "app ignores a trainer hash on open");
   assert(!appSrc.includes("decodeShareInput"), "app does not decode trainer links");
-  assert(songsSrc.split("Ablauf aus Schlagfertig einfügen").length - 1 === 2, "new-song form and edit dialog both have the import button");
+  assert(songsSrc.split('t("songs.importForm")').length - 1 === 2, "new-song form and edit dialog both have the import button");
   assert((songsSrc.match(/<SongShareSheet/g) || []).length === 2, "both forms open the sheet");
   assert(songsSrc.includes('mode="new"'), "new-song sheet is marked as new");
   assert(!songsSrc.includes("decodeShareInput"), "songs.jsx does not decode on its own");
   const sheetSrc = readFileSync(new URL("../src/songShareSheet.jsx", import.meta.url), "utf8");
-  assert(sheetSrc.includes("Titel/Interpret übernehmen"), "new-song sheet can overwrite title and artist");
+  assert(sheetSrc.includes('t("share.takeNames")'), "new-song sheet can overwrite title and artist");
   assert(sheetSrc.includes("applyShareToForm"), "edit sheet still uses the edit apply");
-  assert(sheetSrc.includes("bleiben unverändert"), "edit sheet still leaves title and artist");
+  assert(sheetSrc.includes('t("share.namesStay")'), "edit sheet still leaves title and artist");
   assert(!gigSrc.includes("ChartEditor"), "gig mode edit has no chart editor");
 
   const link = "https://spielfertig-trainer.vercel.app/#sf-song=" + zPayload(sample);
