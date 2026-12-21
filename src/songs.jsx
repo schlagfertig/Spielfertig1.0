@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { C, sb, SETS, parseDuration, fmtDuration } from "./core";
+import { drummerPatch, multiDrummerUi } from "./native";
 import { Btn, Field, Sel, Modal, Confirm, Spinner } from "./ui";
 import { SongRow } from "./songRow";
 import { ChartEditor, emptyChart, packSpecialties, songNotes, songChart, songDuration, songMeter, formatDurationField } from "./chart";
@@ -28,6 +29,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const [shareOpen, setShareOpen] = useState(false);
   const [addShareOpen, setAddShareOpen] = useState(false);
   const closeEdit = () => { setShareOpen(false); setEdit(null); };
+  const multiDrummer = multiDrummerUi();
   const bandSongs = songs.filter(s=>s.band_id===band.id);
   const filtered = bandSongs
     .filter(s=>s.title.toLowerCase().includes(search.toLowerCase())||(s.artist?.toLowerCase()??"").includes(search.toLowerCase()))
@@ -42,7 +44,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
     setSaving(true);
     try {
       const chart = { ...(form.chart || emptyChart()), meter: form.meter || (form.chart && form.chart.meter) || "" };
-      const row = await sb.insert("songs", { band_id:band.id, title:form.title, artist:form.artist, bpm:parseInt(form.bpm, 10) || 0, drummer:form.drummer, specialties:packSpecialties(form.specialties, chart, parseDuration(form.duration)) });
+      const row = await sb.insert("songs", { band_id:band.id, title:form.title, artist:form.artist, bpm:parseInt(form.bpm, 10) || 0, ...drummerPatch(form.drummer), specialties:packSpecialties(form.specialties, chart, parseDuration(form.duration)) });
       if (!row || row.id == null || row.message || row.code) {
         if (!(row && row.offline)) show("song konnte nicht gespeichert werden.", "error");
         setSaving(false);
@@ -66,7 +68,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   const handleUpdate = async () => {
     try {
       const chart = { ...(editSong.chart || emptyChart()), meter: editSong.meter || (editSong.chart && editSong.chart.meter) || "" };
-      await sb.update("songs", { title:editSong.title, artist:editSong.artist, bpm:parseInt(editSong.bpm, 10) || 0, drummer:editSong.drummer, specialties:packSpecialties(editSong.specialties, chart, parseDuration(editSong.duration)), lyrics:editSong.lyrics||null }, "id=eq."+editSong.id);
+      await sb.update("songs", { title:editSong.title, artist:editSong.artist, bpm:parseInt(editSong.bpm, 10) || 0, ...drummerPatch(editSong.drummer), specialties:packSpecialties(editSong.specialties, chart, parseDuration(editSong.duration)), lyrics:editSong.lyrics||null }, "id=eq."+editSong.id);
       await onRefresh(); show("Song gespeichert!"); closeEdit();
     } catch (e) {
       if (!(e && e.offline)) show("song konnte nicht gespeichert werden.", "error");
@@ -106,7 +108,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:13 }}>
       <div style={{ display:"flex", gap:8 }}>
-        {band.drummers.map(d=>(
+        {multiDrummer && band.drummers.map(d=>(
           <div key={d} style={{ flex:1, background:C.bgCard, border:"1px solid #2f383d", borderRadius:4, padding:"8px 12px", textAlign:"center" }}>
             <div style={{ color:d==="Ron"?C.red:C.teal, fontSize:20, fontWeight:800, fontFamily:"'Space Mono',monospace" }}>{bandSongs.filter(s=>s.drummer===d).length}</div>
             <div style={{ color:C.grayDim, fontSize:10, letterSpacing:"0.1em", textTransform:"uppercase" }}>{d}</div>
@@ -160,7 +162,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           <Field value={form.bpm}    onChange={v=>setForm(f=>({...f,bpm:v}))}    placeholder="BPM *" type="number"/>
           <Field value={form.duration} onChange={v=>setForm(f=>({...f,duration:v}))} placeholder="Dauer 3:45"/>
           <Sel value={form.meter} onChange={v=>setForm(f=>({...f,meter:v}))} options={["4/4","3/4","6/8","2/4","5/4"]}/>
-          <Sel   value={form.drummer} onChange={v=>setForm(f=>({...f,drummer:v}))} options={band.drummers}/>
+          {multiDrummer && <Sel value={form.drummer} onChange={v=>setForm(f=>({...f,drummer:v}))} options={band.drummers}/>}
         </div>
         <div style={{ marginBottom:8 }}>
           <div style={{ marginBottom:8 }}>
@@ -190,7 +192,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
               </button>
             )}
             <div style={{flex:1,minWidth:0,overflow:"hidden"}}>
-            <SongRow song={song} showDrummer={(band.drummers||[]).length>1}
+            <SongRow song={song} showDrummer={multiDrummer && (band.drummers||[]).length>1} tintDrummer={multiDrummer}
               onDelete={canDelete?(s=>setConfirm(s)):undefined}
               onEdit={canEdit?(s=>setEdit({...s,bpm:String(s.bpm),duration:formatDurationField(songDuration(s)) || fmtDuration(s.duration),meter:songMeter(s)||s.meter||"4/4",specialties:songNotes(s),chart:songChart(s)})):undefined}
               extra={canEdit?(<button onClick={e=>{e.stopPropagation();setAddTarget(song);setAtGig("");setAtPl("");setAtSet("Set 1");}}
@@ -248,7 +250,7 @@ function SongDatabase({ band, songs, gigs, playlists, playlistSongs, allBands, c
           <Field value={editSong.bpm}         onChange={v=>setEdit(s=>({...s,bpm:v}))}         placeholder="BPM" type="number"/>
           <Field value={editSong.duration||""} onChange={v=>setEdit(s=>({...s,duration:v}))}     placeholder="Dauer 3:45"/>
           <Sel value={editSong.meter||"4/4"} onChange={v=>setEdit(s=>({...s,meter:v}))} options={["4/4","3/4","6/8","2/4","5/4"]}/>
-          <Sel   value={editSong.drummer}     onChange={v=>setEdit(s=>({...s,drummer:v}))}     options={band.drummers}/>
+          {multiDrummer && <Sel value={editSong.drummer} onChange={v=>setEdit(s=>({...s,drummer:v}))} options={band.drummers}/>}
           <Btn full variant="outline" onClick={()=>setShareOpen(true)}>Ablauf aus Schlagfertig einfügen</Btn>
           <ChartEditor value={editSong.chart} onChange={v=>setEdit(s=>({...s,chart:v}))}/>
           <div>

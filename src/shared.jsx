@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { C, sb, SETS, dStyle, getBandLogo, getLogo, bandLogoImgStyle, decodeShareFromLocation, glassStyle, setDrummerName } from "./core";
+import { multiDrummerUi } from "./native";
 import { SealIcon, Spinner, useIsNarrow, HeadToggle } from "./ui";
 import { GigMetronome, BpmBadge } from "./gig";
 import { GigDock } from "./gigDock";
@@ -102,6 +103,7 @@ function SharedView({ playlistId }) {
     return () => cancelAnimationFrame(id);
   }, [currentId]);
 
+  const multiDrummer = multiDrummerUi();
   const drummerColor = (d) => d==="Ron" ? C.red : d==="Tom" ? C.teal : C.gray;
   const setCounts = SETS.reduce((a,s)=>{ a[s]=(data?.ps||[]).filter(p=>p.set_name===s).length; return a; },{});
   const songsInSet = (data?.ps||[])
@@ -199,7 +201,7 @@ function SharedView({ playlistId }) {
         <div style={{ background:"#161a1d", borderTop:"1px solid "+C.tealBorder, borderBottom:"1px solid "+C.tealBorder, padding:"8px 14px", display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
           <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase" }}>Sets</div>
           {SETS.filter(set => (setCounts[set]||0) > 0 || set === activeSet).map(set => {
-            const drum = setDrummerName(data.setDrummers, data.playlist && data.playlist.id, set);
+            const drum = multiDrummer ? setDrummerName(data.setDrummers, data.playlist && data.playlist.id, set) : "";
             const label = (drum ? set + " · " + drum : set) + " (" + setCounts[set] + ")";
             return (
             <button key={set} onClick={()=>switchSet(set)} style={{
@@ -215,7 +217,7 @@ function SharedView({ playlistId }) {
         {showExtra && (
           <div style={{ padding:"8px 14px 10px", background:"#161a1d" }}>
             <div style={{ color:C.grayDim, fontSize:9, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:6 }}>Anzeige</div>
-            <ViewPrefBar prefs={prefs} toggle={togglePref} />
+            <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
           </div>
         )}
       </div>
@@ -230,7 +232,7 @@ function SharedView({ playlistId }) {
               const thisLiveIdx = live.findIndex(s=>rowId(s)===id);
               const isNext = !skippedRow && currentId && !isCurrent && thisLiveIdx === currentLiveIdxRow + 1;
               const opacity = skippedRow ? 0.38 : !currentId ? 1 : isCurrent ? 1 : isNext ? 0.75 : 0.35;
-              const st = prefs.drummer ? dStyle(song.drummer) : { bg:"#1c2226", border:"#2f383d" };
+              const st = multiDrummer && prefs.drummer ? dStyle(song.drummer) : { bg:"#1c2226", border:"#2f383d" };
               const dCol = drummerColor(song.drummer);
               const notes = songNotes(song);
               const chart = songChart(song);
@@ -272,7 +274,7 @@ function SharedView({ playlistId }) {
                     {prefs.click && song.bpm>0 && !skippedRow && (
                       showClickDock ? <BpmBadge bpm={song.bpm} size={50}/> : <GigMetronome bpm={song.bpm} size={50}/>
                     )}
-                    {prefs.drummer && song.drummer && !skippedRow &&<div style={{ color:dCol, border:"1px solid "+dCol, borderRadius:4, padding:"4px 10px", fontSize:12, fontWeight:700, letterSpacing:"0.08em" }}>{song.drummer}</div>}
+                    {multiDrummer && prefs.drummer && song.drummer && !skippedRow &&<div style={{ color:dCol, border:"1px solid "+dCol, borderRadius:4, padding:"4px 10px", fontSize:12, fontWeight:700, letterSpacing:"0.08em" }}>{song.drummer}</div>}
                     <button onClick={(e)=>toggleSkip(id,e)} title={skippedRow?"Wieder aktivieren":"Song streichen"}
                       style={{background:skippedRow?C.tealDim:"transparent",border:"1px solid "+(skippedRow?C.teal:"#333"),borderRadius:4,color:skippedRow?C.teal:C.grayDim,cursor:"pointer",padding:"3px 6px",fontSize:11,fontWeight:700}}>{skippedRow?"AN":"AUS"}</button>
                   </div>

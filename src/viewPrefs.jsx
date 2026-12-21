@@ -43,13 +43,13 @@ function PrefChip({ on, label, onClick }) {
   );
 }
 
-function ViewPrefBar({ prefs, toggle }) {
+function ViewPrefBar({ prefs, toggle, showDrummer = true }) {
   return (
     <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
       <PrefChip on={prefs.notes}   label="📝 Notizen" onClick={()=>toggle("notes")} />
       <PrefChip on={prefs.lyrics}  label="📓 Lyrics"  onClick={()=>toggle("lyrics")} />
       <PrefChip on={prefs.click}   label="⏱ Click"    onClick={()=>toggle("click")} />
-      <PrefChip on={prefs.drummer} label="🥁 Drummer" onClick={()=>toggle("drummer")} />
+      {showDrummer && <PrefChip on={prefs.drummer} label="🥁 Drummer" onClick={()=>toggle("drummer")} />}
       <PrefChip on={prefs.chart}   label="▦ Chart"    onClick={()=>toggle("chart")} />
     </div>
   );

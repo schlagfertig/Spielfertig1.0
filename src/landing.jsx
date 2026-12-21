@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { C, sb, getBandLogo, bandLogoImgStyle, glassStyle, pageWash, orderBands, readBandOrder } from "./core";
+import { multiDrummerUi } from "./native";
 import { packFromExport, importPackIntoAccount } from "./takeover";
 import { Btn, Field, Badge, Modal, SealLine, Spinner, BrandWordmark, LiveMark, useOffline } from "./ui";
 import { LegalLinks } from "./legal";
@@ -20,6 +21,7 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
   const [emoji, setEmoji]   = useState(BAND_EMOJIS[0]);
   const [drummers, setDrummers] = useState("Tom");
   const [saving, setSaving] = useState(false);
+  const multiDrummer = multiDrummerUi();
 
   const handleSave = async () => {
     if (!name.trim()) return;
@@ -65,10 +67,12 @@ function AddBandModal({ user, onClose, onRefresh, show }) {
             ))}
           </div>
         </div>
+        {multiDrummer && (
         <div>
           <div style={{ color:C.teal, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", marginBottom:8 }}>Drummer</div>
           <Field value={drummers} onChange={setDrummers} placeholder="z.B. Tom, Tobi"/>
         </div>
+        )}
         <Btn full disabled={!name.trim()||saving} onClick={handleSave}>{saving ? <Spinner/> : "Band erstellen"}</Btn>
       </div>
     </Modal>
