@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } fr
 import { C, sb, SETS, encodeShare, fmtDuration, setDrummerName } from "./core";
 import { songDuration } from "./chart";
 import { Btn, Field, SealLine, Spinner, useIsNarrow, useSwipeBack, ToolTile } from "./ui";
-import { SongRowMove } from "./songRow";
+import { DragHandle, SongRowMove } from "./songRow";
+import { useSongDrag } from "./useSongDrag";
 import { exportPDF } from "./songPdf";
 import { GigMode } from "./gigMode";
 import { parseSetlistText, matchParsedSongs } from "./playlistImport";
@@ -12,6 +13,10 @@ import { primeWakeLock } from "./wakeLock";
 import { deliverSetlistText, formatSetlistText, isShareCancel, primeSetlistShare } from "./setlistText";
 
 const REGULAR_SETS = SETS.filter(s => s !== "Zugaben");
+
+function InsertLine() {
+  return <div data-insert="1" aria-hidden="true" style={{ height:4, borderRadius:2, background:C.teal, margin:"1px 2px", boxShadow:"0 0 0 1px rgba(92,200,184,0.35), 0 0 12px rgba(92,200,184,0.7)", flexShrink:0 }} />;
+}
 
 function rowsForPlaylist(rows, playlistId) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && r.set_name && String(r.playlist_id) === String(playlistId));
@@ -44,6 +49,13 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
   const [importClear, setImportClear] = useState(true);
   const dragRef = useRef(null);
   const [picked, setPicked] = useState([]);
+  const songDrag = useSongDrag({
+    enabled: desktop && canEdit && !saving,
+    onDrop: (payload, setName, pos) => {
+      if (payload.kind === "pool") addToSet(payload.song, setName, pos);
+      else moveSong(payload.song, setName, pos);
+    },
+  });
   const [setDrummers, setSetDrummers] = useState(() => rowsForPlaylist(cachedSetDrummers, playlist.id));
 
   const loadSetDrummers = async () => {
@@ -245,7 +257,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     else moveSong(payload.song, setName, pos);
   };
   useEffect(() => {
-    if (!dragId) return;
+    if (!dragId || desktop) return;
     const onUp = (e) => {
       const el = document.elementFromPoint(e.clientX, e.clientY);
       const slot = el && el.closest && el.closest("[data-drop]");
@@ -262,7 +274,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("dragend", endDrag);
     return () => { window.removeEventListener("pointerup", onUp); window.removeEventListener("pointermove", onMove); window.removeEventListener("dragend", endDrag); };
-  }, [dragId]);
+  }, [dragId, desktop]);
 
   useLayoutEffect(() => {
     if (!onWideEditor) return undefined;
@@ -327,15 +339,22 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     }
   };
 
-  const poolSongRow = (song) => (
-    <div key={song.id} onClick={()=>{ if (!orderEdit) togglePick(song); }} onPointerDown={orderEdit?(e)=>{ e.preventDefault(); beginDrag({ kind:"pool", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"7px 8px", background: picked.some(s=>s.id===song.id)?"#161a1d":"#1c2226", borderRadius:4, border:"1px solid "+(dragId==="pool-"+song.id||picked.some(s=>s.id===song.id)?C.teal:"#2f383d"), opacity: dragId==="pool-"+song.id ? .45 : 1, cursor: orderEdit?"grab":"pointer", touchAction: orderEdit?"none":"auto", userSelect:"none" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
-        <div style={{ width:22, height:22, borderRadius:11, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:800, fontFamily:"'Space Mono',monospace", background: picked.some(s=>s.id===song.id)?C.teal:"#151515", color: picked.some(s=>s.id===song.id)?"#000":C.grayDim }}>{picked.findIndex(s=>s.id===song.id)>=0 ? picked.findIndex(s=>s.id===song.id)+1 : ""}</div>
-        <div style={{ minWidth:0 }}><span style={{ color:C.white, fontSize:13 }}>{song.title}</span><span style={{ color:C.grayDim, fontSize:12 }}> · {song.artist}</span></div>
+  const poolSongRow = (song) => {
+    const chosen = picked.some(s=>s.id===song.id);
+    const pickAt = picked.findIndex(s=>s.id===song.id);
+    const poolDragId = desktop ? (songDrag.drag && songDrag.drag.id) : dragId;
+    const draggingThis = poolDragId === "pool-"+song.id;
+    return (
+    <div key={song.id} data-pool-song={song.id} onClick={()=>{ if (!orderEdit) togglePick(song); }} onPointerDown={!desktop && orderEdit?(e)=>{ e.preventDefault(); beginDrag({ kind:"pool", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, padding: desktop?"6px 8px 6px 6px":"7px 8px", minHeight: desktop?48:undefined, background: chosen?"#161a1d":"#1c2226", borderRadius: desktop?6:4, border:"1px solid "+(draggingThis||chosen?C.teal:"#2f383d"), opacity: draggingThis ? .45 : 1, cursor: !desktop && orderEdit?"grab":"pointer", touchAction: !desktop && orderEdit ? "none" : (desktop ? "pan-y" : "auto"), userSelect:"none" }}>
+      <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0, flex:1 }}>
+        {desktop && canEdit && <DragHandle roomy onPointerDown={songDrag.startHandle({ kind:"pool", song }, -1)} />}
+        {(!desktop || chosen) && <div style={{ width:22, height:22, borderRadius:11, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:800, fontFamily:"'Space Mono',monospace", background: chosen?C.teal:"#151515", color: chosen?"#000":C.grayDim }}>{pickAt>=0 ? pickAt+1 : ""}</div>}
+        <div style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}><span style={{ color:C.white, fontSize:13 }}>{song.title}</span><span style={{ color:C.grayDim, fontSize:12 }}> · {song.artist}</span></div>
       </div>
-      <div onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}><Btn size="sm" onClick={(e)=>{ e.stopPropagation(); addToSet(song, activeSet); }}>＋ {activeSet.replace("Set ","S")}</Btn></div>
+      <div data-nodrag="1" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}><Btn size="sm" onClick={(e)=>{ e.stopPropagation(); addToSet(song, activeSet); }} style={desktop?{ minHeight:36, padding:"0 10px" }:undefined}>＋ {activeSet.replace("Set ","S")}</Btn></div>
     </div>
-  );
+    );
+  };
   const renderPool = (column) => {
     if (!canEdit) return null;
     const open = column || poolOpen;
@@ -364,7 +383,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     const tools = (
       <>
         <Field value={poolSearch} onChange={setPoolSearch} placeholder="Pool durchsuchen…"/>
-        <div style={{ color:C.grayDim, fontSize:11, margin:"6px 0 8px" }}>{orderEdit ? "Ziehen und auf ein Set legen — oder antippen zum Sammeln." : "Tippe Songs an — Reihenfolge wie du tippst. Dann ein Set wählen."}</div>
+        <div style={{ color:C.grayDim, fontSize:11, margin:"6px 0 8px", lineHeight:1.45 }}>{column ? "Am Griff ziehen und im Set ablegen. Tippen sammelt — ＋ legt in " + activeSet.replace("Set ", "S") + "." : (orderEdit ? "Ziehen und auf ein Set legen — oder antippen zum Sammeln." : "Tippe Songs an — Reihenfolge wie du tippst. Dann ein Set wählen.")}</div>
         {pickedBar}
       </>
     );
@@ -382,7 +401,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
       );
     }
     return (
-      <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:6, position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", width:"clamp(250px, 24vw, 340px)", flex:"0 0 clamp(250px, 24vw, 340px)", maxHeight:"calc(100vh - var(--sf-head, 96px) - 16px)", overflowY:"auto", alignSelf:"flex-start", zIndex:3 }}>
+      <div style={{ background:C.bgCard, border:"1px solid #2f383d", borderRadius:8, position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", width:"clamp(228px, 22vw, 300px)", flex:"0 0 clamp(228px, 22vw, 300px)", maxHeight:"calc(100vh - var(--sf-head, 96px) - 16px)", overflowY:"auto", overscrollBehavior:"contain", WebkitOverflowScrolling:"touch", alignSelf:"flex-start", zIndex:3 }}>
         <div style={{ position:"sticky", top:0, zIndex:2, background:C.bgCard, padding:"12px 12px 4px" }}>
           {head}
           {tools}
@@ -393,15 +412,35 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
   };
   const renderSet = (set, column) => {
     const list = songsBySet[set] || [];
-    const isOverSet = over && over.set === set;
+    const full = mySongs.filter(ps => ps.set_name === set && ps.playlist_id === playlist.id).slice().sort((a,b)=>a.position-b.position);
+    const slotIndex = (song) => full.findIndex(ps => ps.id === song.ps_id);
+    const wideOver = column && songDrag.over && songDrag.over.set === set ? songDrag.over : null;
+    const isOverSet = column ? !!wideOver : !!(over && over.set === set);
+    const draggingWide = !!(column && songDrag.drag);
     const setDrum = setDrummerName(setDrummers, playlist.id, set);
+    const durationLabel = setDurations[set] ? " · "+fmtDuration(setDurations[set])+(setDurations[set+"_missing"] ? "+" : "") : "";
+    const headDrop = column ? {} : {
+      "data-drop": set+"|"+(list.length+1),
+      onDragOver: (e)=>{ e.preventDefault(); setOver({ set, pos: list.length+1 }); },
+      onDrop: (e)=>{ e.preventDefault(); dropAt(set, list.length+1); },
+    };
     return (
-      <div key={set} id={"set-block-"+set.replace(/\s+/g,"-")} style={{ background:C.bgCard, border:"1px solid "+(isOverSet?C.teal:(column && activeSet===set?C.tealBorder:"#2f383d")), borderRadius:6, padding:12, transition:"border-color .15s", ...(column ? { minWidth:0 } : null) }}>
-        <div data-drop={set+"|"+(list.length+1)} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: list.length+1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, list.length+1); }} style={{ marginBottom:10, paddingBottom:8, borderBottom:"2px solid "+C.tealBorder, ...(column ? { position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", background:C.bgCard, zIndex:2 } : null) }}>
+      <div key={set} id={"set-block-"+set.replace(/\s+/g,"-")} data-set-card={column ? set : undefined} style={{ background:C.bgCard, border:"1px solid "+(isOverSet?C.teal:(column && activeSet===set?C.tealBorder:"#2f383d")), borderRadius: column?8:6, padding: column?10:12, transition:"border-color .15s, box-shadow .15s", boxShadow: isOverSet && column ? "inset 0 0 0 1px "+C.teal : "none", ...(column ? { minWidth:0, display:"flex", flexDirection:"column", height:"100%", boxSizing:"border-box" } : null) }}>
+        <div {...headDrop} data-set-head={column ? "1" : undefined} style={{ marginBottom: column?8:10, paddingBottom:8, borderBottom:"2px solid "+C.tealBorder, flexShrink:0, ...(column ? { position:"sticky", top:"calc(var(--sf-head, 96px) + 8px)", background:C.bgCard, zIndex:2 } : null) }}>
+          {column ? (
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8 }}>
+              <div style={{ minWidth:0 }}>
+                <div style={{ color:C.teal, fontSize:14, fontWeight:800, letterSpacing:"0.14em", textTransform:"uppercase" }}>{set}</div>
+                <div style={{ color:C.grayDim, fontSize:11, marginTop:3, lineHeight:1.35 }}>{list.length} {list.length===1?"Song":"Songs"}{durationLabel}{setDrum ? " · "+setDrum : ""}</div>
+              </div>
+              {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0, minHeight:32}}>{addSet===set?"✕":"+ Liste"}</Btn>}
+            </div>
+          ) : (
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{setDurations[set] ? " · "+fmtDuration(setDurations[set])+(setDurations[set+"_missing"] ? "+" : "") : ""}</span></div>
+            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{durationLabel}</span></div>
             {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0}}>{addSet===set?"✕ Schließen":"+ Liste"}</Btn>}
           </div>
+          )}
           {canEdit && (
             <select
               aria-label={"Drummer für " + set}
@@ -441,7 +480,31 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               </div>}
           </div>
         )}
-        {list.length===0 ? (
+        {column ? (
+          <>
+            {list.length>0 && (
+              <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                {list.map((song) => {
+                  const index = slotIndex(song);
+                  const activeId = songDrag.drag && songDrag.drag.id;
+                  return (
+                    <div key={song.ps_id} data-song-slot={set} data-slot-index={index} style={{ minWidth:0 }}>
+                      {wideOver && wideOver.gap === index && <InsertLine />}
+                      <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} grip={canEdit} draggable={false} isDragging={activeId===song.ps_id} onGripPointerDown={canEdit?songDrag.startHandle({ kind:"set", song }, index):undefined} onCardPointerDown={canEdit?songDrag.startMouse({ kind:"set", song }, index):undefined} columns />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <div data-drop-end={set} data-len={full.length} style={{ flex:"1 1 auto", minHeight: list.length===0?96:48, marginTop:8, borderRadius:6, border:"1px dashed "+((wideOver && wideOver.gap===full.length) || (list.length===0 && draggingWide) ? C.teal : (list.length===0 ? "#314044" : "transparent")), background: wideOver && wideOver.gap===full.length ? C.tealDim : "transparent", color: (wideOver && wideOver.gap===full.length) || list.length===0 ? C.teal : C.grayDim, display:"flex", flexDirection:"column", alignItems:"stretch", justifyContent:"flex-start", textAlign:"center", gap:4, fontSize:12, lineHeight:1.35, padding: list.length===0 ? "10px 8px" : "4px 2px" }}>
+              {wideOver && wideOver.gap===full.length && list.length>0 && <InsertLine />}
+              <div style={{ flex:"1 1 auto", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:2 }}>
+                {list.length===0 ? (draggingWide ? "Hier ablegen" : "Leeres Set") : (wideOver && wideOver.gap===full.length ? "Ans Ende" : "")}
+                {list.length===0 && !draggingWide && <span style={{ color:C.grayDim, fontSize:11 }}>Hierher ziehen</span>}
+              </div>
+            </div>
+          </>
+        ) : list.length===0 ? (
           <div data-drop={set+"|1"} onDragOver={e=>{ e.preventDefault(); setOver({ set, pos: 1 }); }} onDrop={e=>{ e.preventDefault(); dropAt(set, 1); }} style={{ textAlign:"center", color:isOverSet?C.teal:C.grayDim, padding:22, fontSize:13, border:"1px dashed "+(isOverSet?C.teal:"#222"), borderRadius:4 }}>{dragId ? "Hier ablegen" : "Leeres Set — aus dem Pool herziehen"}</div>
         ) : (
           <div style={{ display:"flex", flexDirection:"column", gap:5 }}>
@@ -449,9 +512,9 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               const dropPos = song.position;
               const isOverHere = isOverSet && over.pos === dropPos && dragId !== song.ps_id;
               return (
-                <div key={song.ps_id} data-drop={set+"|"+dropPos} style={column ? { minWidth:0 } : undefined}>
+                <div key={song.ps_id} data-drop={set+"|"+dropPos}>
                   {isOverHere && <div style={{ height:3, background:C.teal, borderRadius:2, margin:"0 8px 4px" }}/>}
-                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} columns={column} />
+                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} />
                 </div>
               );
             })}
@@ -465,7 +528,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     <div style={{ background:"#161a1d", border:"1px solid "+C.tealBorder, borderRadius:6, padding:"8px 10px", display:"flex", gap:5, flexWrap: desktop ? "wrap" : "nowrap", alignItems:"center", overflowX:"auto", WebkitOverflowScrolling:"touch" }}>
       <div style={{ color:C.teal, fontSize:9, fontWeight:800, letterSpacing:"0.16em", textTransform:"uppercase", flexShrink:0 }}>Sets</div>
       {SETS.map(set=>(
-        <button key={set} onClick={()=>{ if (!desktop) { const el = document.getElementById("set-block-"+set.replace(/\s+/g,"-")); if (el) el.scrollIntoView({ behavior:"smooth", block:"start" }); } setActiveSet(set); }} style={{ background:activeSet===set?C.teal:"transparent", color:activeSet===set?"#000":C.gray, border:"1px solid "+(activeSet===set?C.teal:"#222"), borderRadius:3, padding:"5px 12px", fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", cursor:"pointer", fontFamily:"inherit", flexShrink:0 }}>
+        <button key={set} onClick={()=>{ if (!desktop) { const el = document.getElementById("set-block-"+set.replace(/\s+/g,"-")); if (el) el.scrollIntoView({ behavior:"smooth", block:"start" }); } setActiveSet(set); }} style={{ background:activeSet===set?C.teal:"transparent", color:activeSet===set?"#000":C.gray, border:"1px solid "+(activeSet===set?C.teal:"#222"), borderRadius:3, padding: desktop?"8px 14px":"5px 12px", minHeight: desktop?36:undefined, fontSize:11, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", cursor:"pointer", fontFamily:"inherit", flexShrink:0 }}>
           {set} <span style={{ opacity:.7 }}>({setCounts[set]}{setDurations[set] ? " · "+fmtDuration(setDurations[set]) : ""})</span>
         </button>
       ))}
@@ -481,7 +544,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           <Btn variant="ghost" size="sm" onClick={onBack} style={{ padding:"6px 8px", flexShrink:0 }}>{narrow ? "←" : "← Zurück"}</Btn>
           <div style={{ flex:1, minWidth:0 }}>
             <div style={{ color:C.white, fontWeight:700, fontSize:15, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{playlist.name}</div>
-            <div style={{ color:C.grayDim, fontSize:11 }}>{mySongs.length} Songs{orderEdit ? " · Reihenfolge an" : ""}</div>
+            <div style={{ color:C.grayDim, fontSize:11 }}>{mySongs.length} Songs{desktop && canEdit ? " · am Griff ziehen" : (orderEdit ? " · Reihenfolge an" : "")}</div>
           </div>
           {saving&&<Spinner/>}
         </div>
@@ -502,7 +565,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           <div style={{ flex:"1 1 auto", minWidth:0, display:"flex", flexDirection:"column", gap:10 }}>
             {setChipBar}
             <Field value={search} onChange={setSearch} placeholder="In der Playlist suchen…"/>
-            <div style={{ display:"grid", gridTemplateColumns:`repeat(${SETS.length}, minmax(0, 1fr))`, gap:10, alignItems:"start", minWidth:0 }}>
+            <div style={{ display:"grid", gridTemplateColumns:`repeat(${SETS.length}, minmax(0, 1fr))`, gap:12, alignItems:"stretch", minWidth:0 }}>
               {SETS.map((set) => renderSet(set, true))}
             </div>
           </div>
@@ -515,7 +578,18 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           {SETS.map((set) => renderSet(set, false))}
         </>
       )}
-      {ghost && draggedTitle && (<div style={{ position:"fixed", left: ghost.x+12, top: ghost.y+12, pointerEvents:"none", zIndex:400, background:"#1c2226", border:"1px solid "+C.teal, borderRadius:6, padding:"6px 10px", color:C.white, fontSize:13, fontWeight:600, boxShadow:"0 8px 24px rgba(0,0,0,.6)" }}>{draggedTitle}</div>)}
+      {!desktop && ghost && draggedTitle && (<div style={{ position:"fixed", left: ghost.x+12, top: ghost.y+12, pointerEvents:"none", zIndex:400, background:"#1c2226", border:"1px solid "+C.teal, borderRadius:6, padding:"6px 10px", color:C.white, fontSize:13, fontWeight:600, boxShadow:"0 8px 24px rgba(0,0,0,.6)" }}>{draggedTitle}</div>)}
+      {desktop && songDrag.drag && (
+        <div ref={songDrag.ghostRef} data-drag-ghost style={{ position:"fixed", left:0, top:0, transform:"translate3d(-9999px,-9999px,0)", pointerEvents:"none", zIndex:400, maxWidth:260, background:"#1c2226", border:"1px solid "+C.teal, borderRadius:8, padding:"8px 12px", color:C.white, boxShadow:"0 12px 32px rgba(0,0,0,.55)", userSelect:"none" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
+            <span style={{ color:C.teal, fontSize:16, flexShrink:0 }}>⠿</span>
+            <div style={{ minWidth:0 }}>
+              <div style={{ fontWeight:700, fontSize:14, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{songDrag.drag.title}</div>
+              {songDrag.drag.artist ? <div style={{ color:C.gray, fontSize:12, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{songDrag.drag.artist}</div> : null}
+            </div>
+          </div>
+        </div>
+      )}
       {printOpen && (
         <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.85)", zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
           <div style={{ background:C.bgCard, border:"1px solid "+C.grayDim, borderRadius:8, padding:22, maxWidth:440, width:"100%" }}>
