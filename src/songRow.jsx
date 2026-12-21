@@ -5,7 +5,39 @@ import { useMetronome } from "./audio";
 import { SongFold, FoldBtn } from "./songPanels";
 import { ChartLine, packSpecialties, songNotes, songChart, songDuration } from "./chart";
 
-function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, onDragOver, isDragging, dropActive, extra, showDrummer=true, onGripPointerDown, columns }) {
+function DragHandle({ onPointerDown, roomy }) {
+  return (
+    <div
+      role="button"
+      aria-label="Ziehen zum Verschieben"
+      title="Ziehen zum Verschieben"
+      data-drag-handle="1"
+      onPointerDown={(e) => { e.stopPropagation(); if (onPointerDown) onPointerDown(e); }}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      style={{
+        width: roomy ? 36 : 28,
+        height: roomy ? 44 : 32,
+        flexShrink: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 6,
+        color: C.grayDim,
+        background: roomy ? "rgba(255,255,255,0.05)" : "transparent",
+        border: roomy ? "1px solid #314044" : "none",
+        cursor: "grab",
+        touchAction: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
+        fontSize: roomy ? 18 : 16,
+        lineHeight: 1,
+      }}
+    >⠿</div>
+  );
+}
+
+function SongRow({ song, onDelete, onEdit, pos, draggable, grip, onDragStart, onDrop, onDragOver, isDragging, dropActive, extra, showDrummer=true, onGripPointerDown, onCardPointerDown, columns }) {
   const st = dStyle(song.drummer);
   const { active, beat, toggle } = useMetronome(song.bpm);
   const [showLyrics, setShowLyrics] = useState(false);
@@ -17,15 +49,13 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, 
   const pulseGlow   = beat?`0 0 10px 4px ${C.teal}`:active?`0 0 4px 1px ${C.tealBorder}`:"none";
   const pulseBorder = active?`1px solid ${beat?"#fff":C.teal}`:"1px solid #3a454b";
   const posEl = pos!==undefined&&<div style={{ color:C.grayDim, fontSize:11, width:18, textAlign:"right", flexShrink:0, fontFamily:"'Space Mono',monospace" }}>{pos}</div>;
-  const gripEl = draggable&&<div
-    onPointerDown={onGripPointerDown}
-    title="Ziehen zum Verschieben"
-    style={{ color:C.grayDim, fontSize:16, flexShrink:0, cursor:"grab", padding:"4px 2px", touchAction:"none", userSelect:"none" }}
-  >⠿</div>;
+  const showGrip = !!(grip || draggable);
+  const gripEl = showGrip&&<DragHandle roomy={!!columns} onPointerDown={onGripPointerDown}/>;
   const bpmEl = song.bpm>0&&(
     <button onClick={toggle} title={`${active?"Stop":"Start"} (${song.bpm} BPM)`}
-      style={{ background:"transparent", border:pulseBorder, borderRadius:"50%", width:32, height:32, flexShrink:0, cursor:"pointer", padding:0, display:"flex", alignItems:"center", justifyContent:"center", boxShadow:pulseGlow, transition:"border-color .05s,box-shadow .05s" }}>
-      <div style={{ width:14, height:14, borderRadius:"50%", background:pulseColor, transition:"background .05s", boxShadow:beat?`0 0 6px 3px ${C.teal}`:"none"}}/>
+      style={{ background:"transparent", border:pulseBorder, borderRadius: columns?16:"50%", width: columns?"auto":32, minWidth:32, height:32, flexShrink:0, cursor:"pointer", padding: columns?"0 6px 0 4px":0, display:"flex", alignItems:"center", justifyContent:"center", gap: columns?4:0, boxShadow:pulseGlow, transition:"border-color .05s,box-shadow .05s" }}>
+      <div style={{ width:14, height:14, borderRadius:"50%", background:pulseColor, transition:"background .05s", boxShadow:beat?`0 0 6px 3px ${C.teal}`:"none", flexShrink:0 }}/>
+      {columns&&<span style={{ color:active?C.teal:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:10, fontWeight:700 }}>{song.bpm}</span>}
     </button>
   );
   const titleEl = (
@@ -33,7 +63,7 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, 
       <div style={{ fontWeight:600, color:C.white, fontSize:15, lineHeight:1.25, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{song.title}</div>
       <div style={{ color:C.gray, fontSize:12, ...(columns ? { whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" } : null) }}>
         {song.artist}
-        {song.bpm>0&&<span style={{ color:active?C.teal:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6, transition:"color .2s" }}>{song.bpm} BPM</span>}
+        {song.bpm>0 && !columns && <span style={{ color:active?C.teal:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6, transition:"color .2s" }}>{song.bpm} BPM</span>}
         {fmtDuration(songDuration(song))&&<span style={{ color:C.grayDim, fontFamily:"'Space Mono',monospace", fontSize:11, marginLeft:6 }}>{fmtDuration(songDuration(song))}</span>}
       </div>
       <ChartLine chart={chart}/>
@@ -42,20 +72,21 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, 
   const badgeEl = song.drummer&&showDrummer&&<Badge color={st.badge}>{song.drummer}</Badge>;
   const notesEl = notes&&<FoldBtn on={showNotes} title="Notizen" icon="📝" onClick={()=>setShowNotes(v=>!v)}/>;
   const lyricsEl = song.lyrics&&<FoldBtn on={showLyrics} title="Lyrics" icon="📓" onClick={()=>setShowLyrics(v=>!v)}/>;
-  const editEl = onEdit&&<button onClick={e=>{e.stopPropagation();onEdit(song);}} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0 }} onMouseEnter={e=>e.currentTarget.style.color=C.teal} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✎</button>;
-  const deleteEl = onDelete&&<button onClick={e=>{e.stopPropagation();onDelete(song);}} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0 }} onMouseEnter={e=>e.currentTarget.style.color=C.red} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✕</button>;
+  const iconHit = columns ? { minWidth:32, minHeight:32, padding:"2px 4px" } : null;
+  const editEl = onEdit&&<button onClick={e=>{e.stopPropagation();onEdit(song);}} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0, ...iconHit }} onMouseEnter={e=>e.currentTarget.style.color=C.teal} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✎</button>;
+  const deleteEl = onDelete&&<button onClick={e=>{e.stopPropagation();onDelete(song);}} style={{ background:"transparent", border:"none", color:C.grayDim, cursor:"pointer", padding:"4px 6px", fontSize:17, flexShrink:0, ...iconHit }} onMouseEnter={e=>e.currentTarget.style.color=C.red} onMouseLeave={e=>e.currentTarget.style.color=C.grayDim}>✕</button>;
   const hasTools = !!(bpmEl || badgeEl || notesEl || lyricsEl || editEl || deleteEl || extra);
   return (
     <div style={{ display:"flex", flexDirection:"column" }}>
-      <div draggable={!!draggable} onDragStart={onDragStart} onDragOver={e=>{ e.preventDefault(); onDragOver && onDragOver(e); }} onDrop={onDrop}
-        style={{ background:isDragging?"#161a1d":st.bg, border:`1px solid ${isDragging?C.teal:dropActive?C.teal:st.border}`, borderRadius: foldOpen?"6px 6px 0 0":6, padding: columns?"8px":"9px 13px", display:"flex", flexDirection:"column", gap:6, opacity:isDragging?.4:1, transition:"background .1s,border-color .1s", cursor:draggable?"grab":"default" }}>
+      <div draggable={!!draggable} onDragStart={draggable?onDragStart:undefined} onDragOver={draggable?(e=>{ e.preventDefault(); onDragOver && onDragOver(e); }):undefined} onDrop={draggable?onDrop:undefined} onPointerDown={onCardPointerDown}
+        style={{ background:isDragging?"#161a1d":st.bg, border:`1px solid ${isDragging?C.teal:dropActive?C.teal:st.border}`, borderRadius: foldOpen?"6px 6px 0 0":6, padding: columns?"8px 8px 8px 6px":"9px 13px", display:"flex", flexDirection:"column", gap:6, opacity:isDragging?.45:1, transition:"background .1s,border-color .1s", cursor:draggable?"grab":"default", WebkitUserDrag:draggable?undefined:"none" }}>
         {columns ? (
           <>
             <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
               {posEl}{gripEl}{titleEl}
             </div>
             {hasTools && (
-              <div style={{ display:"flex", alignItems:"center", gap:4, flexWrap:"wrap" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:2, flexWrap:"wrap" }}>
                 {bpmEl}{badgeEl}{notesEl}{lyricsEl}{editEl}{deleteEl}{extra}
               </div>
             )}
@@ -71,7 +102,7 @@ function SongRow({ song, onDelete, onEdit, pos, draggable, onDragStart, onDrop, 
   );
 }
 
-function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, saving, showDrummer=true, canEdit=true, draggable, onDragStart, onDrop, onDragOver, isDragging, dropActive, onGripPointerDown, columns }) {
+function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, saving, showDrummer=true, canEdit=true, draggable, grip, onDragStart, onDrop, onDragOver, isDragging, dropActive, onGripPointerDown, onCardPointerDown, columns }) {
   const [open, setOpen] = useState(false);
   const [newSet, setNewSet] = useState(song.set_name);
   const [newPos, setNewPos] = useState(String(song.position));
@@ -111,8 +142,8 @@ function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, 
   return (
     <div style={{ position:"relative" }}>
       <SongRow song={song} pos={song.position} showDrummer={showDrummer} onDelete={onDelete}
-        draggable={draggable} onDragStart={onDragStart} onDrop={onDrop} onDragOver={onDragOver}
-        isDragging={isDragging} dropActive={dropActive} onGripPointerDown={onGripPointerDown} columns={columns}
+        draggable={draggable} grip={grip} onDragStart={onDragStart} onDrop={onDrop} onDragOver={onDragOver}
+        isDragging={isDragging} dropActive={dropActive} onGripPointerDown={onGripPointerDown} onCardPointerDown={onCardPointerDown} columns={columns}
         onEdit={canEdit?(()=>{ setNewSet(song.set_name); setNewPos(String(song.position)); setNotes(songNotes(song)); setOpen(!open); }):undefined}/>
       {open&&(
         <div style={{ position:"absolute", right:0, top:"100%", zIndex:100, background:"#2f383d", border:"1px solid "+C.tealBorder, borderRadius:8, padding:14, minWidth:220, boxShadow:"0 8px 32px rgba(0,0,0,.8)" }}>
@@ -146,4 +177,4 @@ function SongRowMove({ song, mySongs, playlist, onDelete, onRefresh, setSaving, 
   );
 }
 
-export { SongRow, SongRowMove };
+export { DragHandle, SongRow, SongRowMove };
