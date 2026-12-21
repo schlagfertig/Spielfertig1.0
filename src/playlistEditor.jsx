@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { C, sb, SETS, encodeShare, fmtDuration, setDrummerName } from "./core";
+import { multiDrummerUi } from "./native";
 import { songDuration } from "./chart";
 import { Btn, Field, SealLine, Spinner, useIsNarrow, useSwipeBack, ToolTile } from "./ui";
 import { DragHandle, SongRowMove } from "./songRow";
@@ -100,7 +101,8 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
   const usedIds = new Set(mySongs.map(ps=>ps.song_id));
   const pq = poolSearch.toLowerCase();
   const available = bandSongs.filter(s=>!usedIds.has(s.id)).filter(s=>!pq || s.title?.toLowerCase().includes(pq) || (s.artist?.toLowerCase()??"").includes(pq)).sort((a,b)=>a.title.localeCompare(b.title));
-  const showDrummer = new Set(mySongs.map(s=>{ const song = allSongs.find(x=>x.id===s.song_id); return song?.drummer; }).filter(Boolean)).size>1;
+  const multiDrummer = multiDrummerUi();
+  const showDrummer = multiDrummer && new Set(mySongs.map(s=>{ const song = allSongs.find(x=>x.id===s.song_id); return song?.drummer; }).filter(Boolean)).size>1;
   const parsedImport = useMemo(() => parseSetlistText(importText), [importText]);
   const matchedImport = useMemo(() => matchParsedSongs(parsedImport, bandSongs), [parsedImport, bandSongs]);
   const importHits = matchedImport.filter(r => r.song);
@@ -431,17 +433,17 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:8 }}>
               <div style={{ minWidth:0 }}>
                 <div style={{ color:C.teal, fontSize:14, fontWeight:800, letterSpacing:"0.14em", textTransform:"uppercase" }}>{set}</div>
-                <div style={{ color:C.grayDim, fontSize:11, marginTop:3, lineHeight:1.35 }}>{list.length} {list.length===1?"Song":"Songs"}{durationLabel}{setDrum ? " · "+setDrum : ""}</div>
+                <div style={{ color:C.grayDim, fontSize:11, marginTop:3, lineHeight:1.35 }}>{list.length} {list.length===1?"Song":"Songs"}{durationLabel}{multiDrummer && setDrum ? " · "+setDrum : ""}</div>
               </div>
               {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0, minHeight:32}}>{addSet===set?"✕":"+ Liste"}</Btn>}
             </div>
           ) : (
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{durationLabel}</span></div>
+            <div style={{ color:C.teal, fontSize:13, fontWeight:800, letterSpacing:"0.12em", textTransform:"uppercase", minWidth:0 }}>{set}{multiDrummer && setDrum ? <span style={{ textTransform:"none", letterSpacing:"0.04em" }}> · {setDrum}</span> : null} <span style={{ color:C.grayDim, fontWeight:600, letterSpacing:0, fontSize:11 }}>· {list.length} Songs{durationLabel}</span></div>
             {canEdit&&<Btn variant="outline" size="sm" onClick={()=>setAddSet(addSet===set?null:set)} style={{flexShrink:0}}>{addSet===set?"✕ Schließen":"+ Liste"}</Btn>}
           </div>
           )}
-          {canEdit && (
+          {multiDrummer && canEdit && (
             <select
               aria-label={"Drummer für " + set}
               title="Drummer für dieses Set. Leer heißt: wie am Song."
@@ -483,14 +485,14 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         {column ? (
           <>
             {list.length>0 && (
-              <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+              <div style={{ display:"flex", flexDirection:"column", gap:4 }}>
                 {list.map((song) => {
                   const index = slotIndex(song);
                   const activeId = songDrag.drag && songDrag.drag.id;
                   return (
                     <div key={song.ps_id} data-song-slot={set} data-slot-index={index} style={{ minWidth:0 }}>
                       {wideOver && wideOver.gap === index && <InsertLine />}
-                      <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} grip={canEdit} draggable={false} isDragging={activeId===song.ps_id} onGripPointerDown={canEdit?songDrag.startHandle({ kind:"set", song }, index):undefined} onCardPointerDown={canEdit?songDrag.startMouse({ kind:"set", song }, index):undefined} columns />
+                      <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || (multiDrummer && !!setDrum)} tintDrummer={multiDrummer} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} grip={canEdit} draggable={false} isDragging={activeId===song.ps_id} onGripPointerDown={canEdit?songDrag.startHandle({ kind:"set", song }, index):undefined} onCardPointerDown={canEdit?songDrag.startMouse({ kind:"set", song }, index):undefined} columns />
                     </div>
                   );
                 })}
@@ -514,7 +516,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               return (
                 <div key={song.ps_id} data-drop={set+"|"+dropPos}>
                   {isOverHere && <div style={{ height:3, background:C.teal, borderRadius:2, margin:"0 8px 4px" }}/>}
-                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || !!setDrum} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} />
+                  <SongRowMove song={song} mySongs={mySongs} playlist={playlist} showDrummer={showDrummer || (multiDrummer && !!setDrum)} tintDrummer={multiDrummer} canEdit={canEdit} onDelete={canManage?(()=>removeFromSet(song)):undefined} onRefresh={onRefresh} setSaving={setSaving} saving={saving} draggable={canEdit && orderEdit} isDragging={dragId===song.ps_id} dropActive={isOverHere} onDragStart={(e)=>beginDrag({ kind:"set", song }, e)} onDragOver={(e)=>{ e.preventDefault(); setOver({ set, pos: dropPos }); }} onDrop={(e)=>{ e.preventDefault(); e.stopPropagation(); dropAt(set, dropPos); }} onGripPointerDown={orderEdit?(e)=>{ e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); beginDrag({ kind:"set", song }, e); setGhost({ x:e.clientX, y:e.clientY }); }:undefined} />
                 </div>
               );
             })}
@@ -597,9 +599,9 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>Setlist drucken</span>
               <Btn variant="ghost" size="sm" onClick={()=>setPrintOpen(false)}>✕</Btn>
             </div>
-            <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>Punkte abwählen = größere Schrift für die Boden-Setlist. Drummer-Farben gibt es auf dem Ausdruck nicht.</div>
-            <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} />
-            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, printPrefs, setDrummers); setPrintOpen(false); }}>Drucken</Btn>
+            <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>Punkte abwählen = größere Schrift für die Boden-Setlist.{multiDrummer ? " Drummer-Farben gibt es auf dem Ausdruck nicht." : ""}</div>
+            <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} showDrummer={multiDrummer} />
+            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, multiDrummer ? printPrefs : { ...printPrefs, drummer: false }, setDrummers, { showDrummer: multiDrummer }); setPrintOpen(false); }}>Drucken</Btn>
           </div>
         </div>
       )}
