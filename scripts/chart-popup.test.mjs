@@ -8,6 +8,10 @@ const {
   showChartButton,
   chartIdAfterToggle,
   chartIdAfterPlayheadChange,
+  CHART_FIT_STEPS,
+  CHART_FIT_TWO_COL_MIN,
+  chartFitWide,
+  pickChartFit,
 } = await import("../src/chartPopup.js");
 
 let failed = 0;
@@ -53,6 +57,57 @@ assert(translate("de", "chart.popupAria", { title: "Africa" }) === "Songablauf Â
 assert(translate("en", "chart.popupAria", { title: "Africa" }) === "Song form Â· Africa", "English dialog name keeps the title");
 assert(translate("de", "prefs.chartPopupTitle").includes("Setlist"), "German toggle explains the compact setlist");
 assert(translate("en", "prefs.chartPopupTitle").includes("setlist"), "English toggle explains the compact setlist");
+
+const big = CHART_FIT_STEPS[0];
+const floor = CHART_FIT_STEPS[CHART_FIT_STEPS.length - 1];
+assert(CHART_FIT_STEPS.length >= 8, "the fit has several steps");
+assert(big.idSize === 26 && big.nameSize === 18 && big.cueSize === 16, "short songs keep the large form type");
+assert(big.cueOwnLine === true && big.factMode === "cards", "short songs keep stacked cues and fact cards");
+assert(big.formGap > floor.formGap && big.rowPadY > floor.rowPadY, "spacing can step down");
+assert(floor.nameSize >= 13 && floor.cueSize >= 12 && floor.idSize >= 14, "the floor stays legible");
+assert(floor.cueOwnLine === false && floor.factMode === "line", "the tightest step is a one-line form");
+for (let i = 1; i < CHART_FIT_STEPS.length; i++) {
+  const prev = CHART_FIT_STEPS[i - 1];
+  const step = CHART_FIT_STEPS[i];
+  assert(step.idSize <= prev.idSize && step.nameSize <= prev.nameSize && step.cueSize <= prev.cueSize, "type never grows as the step increases");
+  assert(step.formGap <= prev.formGap && step.rowPadY <= prev.rowPadY && step.bodyGap <= prev.bodyGap, "spacing never grows as the step increases");
+}
+const mid = CHART_FIT_STEPS[4];
+const fontDrop = (big.nameSize - mid.nameSize) / big.nameSize;
+const gapDrop = (big.formGap - mid.formGap) / big.formGap;
+assert(gapDrop > fontDrop, "spacing tightens before the type shrinks");
+
+assert(CHART_FIT_TWO_COL_MIN > 480 && CHART_FIT_TWO_COL_MIN < 760, "two columns start between a phone and an iPad");
+assert(chartFitWide(390, 18) === false, "an iPhone card stays one column");
+assert(chartFitWide(430, 22) === false, "a large phone stays one column");
+assert(chartFitWide(800, 18) === true, "an iPad card may use two columns");
+assert(chartFitWide(1100, 16) === true, "iPad landscape may use two columns");
+assert(chartFitWide(800, 3) === false, "a tiny form stays one column");
+
+const narrowPick = pickChartFit({
+  steps: 5,
+  wide: false,
+  fitsAt: (step, layout) => step >= 2 && layout.cols === 1 && layout.cueOwnLine && layout.factMode === "cards",
+});
+assert(narrowPick.step === 2 && narrowPick.cols === 1 && narrowPick.cueOwnLine === true, "a narrow sheet picks the first one-column step that fits");
+const widePick = pickChartFit({
+  steps: 5,
+  wide: true,
+  fitsAt: (step, layout) => layout.cols === 2 && layout.cueOwnLine && layout.factMode === "cards" ? step >= 1 : false,
+});
+assert(widePick.step === 1 && widePick.cols === 2 && widePick.scroll === false, "two columns keep a larger step on a wide sheet");
+const inlinePick = pickChartFit({
+  steps: 5,
+  wide: false,
+  fitsAt: (step, layout) => !layout.cueOwnLine && layout.factMode === "line" && step === 0,
+});
+assert(inlinePick.step === 0 && inlinePick.cueOwnLine === false && inlinePick.factMode === "line", "inline cues keep full-size type when stacked cues do not fit");
+const roomy = pickChartFit({ steps: 5, wide: true, fitsAt: () => true });
+assert(roomy.step === 0 && roomy.cols === 1 && roomy.cueOwnLine === true && roomy.factMode === "cards", "a short song stays one column at full size");
+const narrowFloor = pickChartFit({ steps: 4, wide: false, fitsAt: () => false });
+assert(narrowFloor.step === 3 && narrowFloor.cols === 1 && narrowFloor.scroll === true && narrowFloor.cueOwnLine === false, "past the floor a phone scrolls");
+const wideFloor = pickChartFit({ steps: 4, wide: true, fitsAt: () => false });
+assert(wideFloor.step === 3 && wideFloor.cols === 2 && wideFloor.scroll === true && wideFloor.factMode === "line", "past the floor a wide sheet still uses two columns");
 
 if (failed) {
   console.error(failed + " assertion(s) failed");
