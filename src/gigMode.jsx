@@ -5,8 +5,10 @@ import { useIsNarrow, useOffline, useSwipeBack, HeadToggle, Btn, Field, Modal } 
 import { GigDock } from "./gigDock";
 import { GigNowCard } from "./gigNow";
 import { SongFold, FoldBtn } from "./songPanels";
-import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
+import { useViewPrefs, ViewPrefBar, ChartPopupToggle } from "./viewPrefs";
 import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialties, chartSummary } from "./chart";
+import { ChartFoldButton, ChartPopup } from "./chartPopup.jsx";
+import { chartIdAfterPlayheadChange, chartIdAfterToggle, showChartButton } from "./chartPopup.js";
 import { useWakeLock } from "./wakeLock";
 import { hapticTap } from "./haptics";
 import { isPedalTypingTarget, pedalKeyDecision, pedalNeighbor, pedalShouldSwallow } from "./gigPedal";
@@ -231,6 +233,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   const [currentSongId, setCurrentSongId] = useState(null);
   const [gigLyricsId, setGigLyricsId] = useState(null);
   const [gigNotesId, setGigNotesId] = useState(null);
+  const [chartSongId, setChartSongId] = useState(null);
   const [prefs, togglePref] = useViewPrefs();
   const narrow = useIsNarrow();
   const [headOpen, setHeadOpen] = useState(false);
@@ -270,6 +273,14 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
     if (playNextId == null || currentSongId == null) return;
     if (String(playNextId) === String(currentSongId)) setPlayNextId(null);
   }, [playNextId, currentSongId]);
+
+  const playheadKey = String(activeSet || "") + "\0" + String(currentSongId || "");
+  const playheadRef = useRef(playheadKey);
+  useEffect(() => {
+    const prev = playheadRef.current;
+    playheadRef.current = playheadKey;
+    setChartSongId(cur => chartIdAfterPlayheadChange(cur, prev, playheadKey));
+  }, [playheadKey]);
 
   useEffect(() => {
     if (!currentSongId) return;
@@ -372,8 +383,17 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
 
   const openNotesEdit = (song, e) => {
     if (e) e.stopPropagation();
+    setChartSongId(null);
     setEditSong(song);
     setEditNotes(songNotes(song));
+  };
+  const toggleChart = (song) => {
+    if (!song) return;
+    setChartSongId(cur => chartIdAfterToggle(cur, song.ps_id));
+  };
+  const toggleDisplay = (key) => {
+    if (key === "chart" || key === "chartPopup") setChartSongId(null);
+    togglePref(key);
   };
 
   const saveNotes = async () => {
@@ -447,11 +467,12 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
               }}>{label}</button>
             );
           })}
+          {!showExtra && <ChartPopupToggle dock on={!!prefs.chartPopup} onClick={() => toggleDisplay("chartPopup")} />}
         </div>
         {showExtra && (
           <div style={{ padding: narrow ? "8px 12px 10px" : "8px 16px 10px", background: "#161a1d", borderBottom: "1px solid #151515" }}>
             <div style={{ color: C.grayDim, fontSize: 9, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 6 }}>{t("common.display")}</div>
-            <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
+            <ViewPrefBar prefs={prefs} toggle={toggleDisplay} showDrummer={multiDrummer} showChartPopup />
           </div>
         )}
       </div>
@@ -476,6 +497,8 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           const opacity = skippedRow ? 0.38 : !currentSongId ? 1 : isCurrent ? 1 : isNext ? 0.75 : 0.35;
           const notes = songNotes(song);
           const chart = songChart(song);
+          const chartBtn = !skippedRow && showChartButton(prefs, hasChart(chart));
+          const chartOpen = chartBtn && chartSongId != null && String(chartSongId) === String(song.ps_id);
           const notesOpen = !skippedRow && prefs.notes && gigNotesId === song.ps_id;
           const lyricsOpen = !skippedRow && prefs.lyrics && gigLyricsId === song.ps_id;
           const foldOpen = (notesOpen && notes) || (lyricsOpen && song.lyrics);
@@ -518,6 +541,8 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                   onLyrics={() => setGigLyricsId(id => id === song.ps_id ? null : song.ps_id)}
                   onEdit={(e) => openNotesEdit(song, e)}
                   onSkip={(e) => toggleSkip(song, e)}
+                  chartOpen={chartOpen}
+                  onChart={() => toggleChart(song)}
                 />
               ) : (
                 <SwipeSongRow
@@ -570,6 +595,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                     )}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                    {chartBtn && <ChartFoldButton open={chartOpen} onClick={() => toggleChart(song)} />}
                     {notes && !skippedRow && (
                       <FoldBtn on={notesOpen} title={notesOpen ? t("gig.noteClose") : t("gig.noteOpen")} icon="📝" onClick={() => setGigNotesId(id => id === song.ps_id ? null : song.ps_id)} />
                     )}
@@ -644,13 +670,19 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           bpmNow={bpmNow}
           bpmNext={bpmNext}
           bpmDelta={bpmDelta}
-          nextChartText={nextChartText}
+          nextChartText={prefs.chartPopup ? "" : nextChartText}
           narrow={narrow}
           showClick={showClickDock}
           onMetronome={() => hapticTap()}
           onNext={() => selectSong(nextSong)}
         />
       )}
+      {(() => {
+        const popupSong = chartSongId == null ? null : orderedSongs.find(s => String(s.ps_id) === String(chartSongId));
+        const popupChart = popupSong ? songChart(popupSong) : null;
+        if (!popupSong || isSkipped(popupSong) || !showChartButton(prefs, hasChart(popupChart))) return null;
+        return <ChartPopup song={popupSong} chart={popupChart} onClose={() => setChartSongId(null)} />;
+      })()}
       {editSong && (
         <Modal title={t("gig.notesTitle", { title: editSong.title })} onClose={() => setEditSong(null)}>
           {/* Notizen only. Der Chart-Editor und der Ablauf-Import sitzen im Song-Dialog. */}

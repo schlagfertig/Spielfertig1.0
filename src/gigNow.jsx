@@ -1,14 +1,20 @@
 import { C } from "./core";
 import { FoldBtn } from "./songPanels";
 import { ChartStrip, hasChart } from "./chart";
+import { ChartFoldButton } from "./chartPopup.jsx";
+import { showChartButton, showChartInline } from "./chartPopup.js";
 import { useI18n } from "./i18n.jsx";
 
 export function GigNowCard({
   song, notes, chart, prefs, narrow,
   lyricsOpen, canEdit, onPick, onLyrics, onEdit, onSkip,
+  chartOpen, onChart,
 }) {
   const { t } = useI18n();
   const lines = notes ? notes.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 3) : [];
+  const ready = hasChart(chart);
+  const inlineChart = showChartInline(prefs, ready);
+  const chartButton = showChartButton(prefs, ready);
   return (
     <div onClick={onPick} style={{
       background: C.teal,
@@ -43,9 +49,10 @@ export function GigNowCard({
               {song.artist}
             </div>
           </div>
-          {prefs.chart && hasChart(chart) && <ChartStrip chart={chart}/>}
+          {inlineChart && <ChartStrip chart={chart}/>}
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:6, flexShrink:0 }}>
+          {chartButton && <ChartFoldButton open={chartOpen} onClick={onChart} />}
           {prefs.lyrics && song.lyrics && (
             <FoldBtn on={lyricsOpen} title={t("common.lyrics")} kind="lyrics" onClick={onLyrics}/>
           )}

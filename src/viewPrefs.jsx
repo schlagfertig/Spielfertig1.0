@@ -3,7 +3,7 @@ import { C } from "./core";
 import { useI18n } from "./i18n.jsx";
 
 const KEY = "sf_view_prefs";
-const DEFAULTS = { notes: true, lyrics: true, click: true, drummer: true, chart: true };
+const DEFAULTS = { notes: true, lyrics: true, click: true, drummer: true, chart: true, chartPopup: false };
 
 function readPrefs() {
   try {
@@ -28,7 +28,7 @@ function useViewPrefs() {
 
 function PrefChip({ on, label, onClick }) {
   return (
-    <button onClick={onClick} style={{
+    <button type="button" onClick={onClick} aria-pressed={!!on} style={{
       background: on ? C.tealDim : "transparent",
       color: on ? C.teal : C.grayDim,
       border: "1px solid " + (on ? C.tealBorder : "#333"),
@@ -44,7 +44,36 @@ function PrefChip({ on, label, onClick }) {
   );
 }
 
-function ViewPrefBar({ prefs, toggle, showDrummer = true }) {
+function ChartPopupToggle({ on, onClick, dock }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      data-chart-popup-toggle="1"
+      onClick={onClick}
+      aria-pressed={!!on}
+      title={t("prefs.chartPopupTitle")}
+      style={{
+        background: on ? C.tealDim : "transparent",
+        color: on ? C.teal : C.grayDim,
+        border: "1px solid " + (on ? C.tealBorder : "#333"),
+        borderRadius: 4,
+        padding: "6px 10px",
+        minHeight: 32,
+        fontSize: 11,
+        fontWeight: 700,
+        letterSpacing: "0.06em",
+        textTransform: "uppercase",
+        cursor: "pointer",
+        fontFamily: "inherit",
+        flexShrink: 0,
+        marginLeft: dock ? "auto" : 0,
+      }}
+    >{t("prefs.chartPopup")}</button>
+  );
+}
+
+function ViewPrefBar({ prefs, toggle, showDrummer = true, showChartPopup = false }) {
   const { t } = useI18n();
   return (
     <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
@@ -53,8 +82,9 @@ function ViewPrefBar({ prefs, toggle, showDrummer = true }) {
       <PrefChip on={prefs.click}   label={t("prefs.click")}    onClick={()=>toggle("click")} />
       {showDrummer && <PrefChip on={prefs.drummer} label={t("prefs.drummer")} onClick={()=>toggle("drummer")} />}
       <PrefChip on={prefs.chart}   label={t("prefs.chart")}    onClick={()=>toggle("chart")} />
+      {showChartPopup && <ChartPopupToggle on={!!prefs.chartPopup} onClick={() => toggle("chartPopup")} />}
     </div>
   );
 }
 
-export { useViewPrefs, ViewPrefBar };
+export { useViewPrefs, ViewPrefBar, ChartPopupToggle };
