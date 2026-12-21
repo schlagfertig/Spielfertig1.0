@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { C, getBandLogo, bandLogoImgStyle } from "./core";
 import { Btn, SealLine, useIsNarrow, useOffline, useSwipeBack, HeadToggle } from "./ui";
 import { SongDatabase } from "./songs";
@@ -7,9 +7,12 @@ import { MemberManager } from "./members";
 import { capsFor } from "./roles";
 import { LangToggle, useI18n } from "./i18n.jsx";
 
-function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab }) {
+function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, allBands, members, user, onBack, onRefresh, show, theme, toggleTheme, startGig, onGigConsumed, initialTab, focusSongs }) {
   const { t } = useI18n();
   const [tab, setTab] = useState(startGig ? "setlist" : (initialTab === "members" ? "members" : "songs"));
+  useEffect(() => {
+    if (focusSongs) setTab("songs");
+  }, [focusSongs]);
   useSwipeBack(onBack);
   const narrow = useIsNarrow();
   const [headOpen, setHeadOpen] = useState(false);
@@ -68,7 +71,7 @@ function BandDetail({ band, songs, gigs, playlists, playlistSongs, setDrummers, 
         <SealLine color={band.color}/>
       </header>
       <main style={{ maxWidth:shellMax, margin:"0 auto", padding: narrow ? "14px 12px 28px" : "20px 16px", minWidth:0, overflowX: wideEditor ? "visible" : "hidden" }}>
-        {tab==="songs"   &&<SongDatabase band={band} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={allBands} canEdit={canEdit} canDelete={caps.deleteSongs} onRefresh={onRefresh} show={show}/>}
+        {tab==="songs"   &&<SongDatabase key={focusSongs || "songs"} band={band} songs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} allBands={allBands} canEdit={canEdit} canDelete={caps.deleteSongs} onRefresh={onRefresh} show={show}/>}
         {tab==="setlist" &&<SetlistManager band={band} allSongs={songs} gigs={gigs} playlists={playlists} playlistSongs={playlistSongs} setDrummers={setDrummers} canEdit={canEdit} canManage={canManage} onRefresh={onRefresh} show={show} theme={theme} toggleTheme={toggleTheme} startGig={startGig} onGigConsumed={onGigConsumed} onWideEditor={onWideEditor}/>}
         {tab==="members" &&<MemberManager band={band} user={user} members={members} bands={allBands} canManage={canManage} canLeave={caps.leave} show={show} onRefresh={onRefresh}/>}
       </main>

@@ -1,9 +1,15 @@
 // Songablauf aus der Schwester-App Schlagfertig (Trainer) lesen.
-// Link: https://spielfertig-trainer.vercel.app/#sf-song=<Nutzlast>
+// Web-Link: https://spielfertig-trainer.vercel.app/#sf-song=<Nutzlast>
+// App-Link: schlagfertiglive://import-song?sf-song=<Nutzlast>
+//           und schlagfertiglive://import-song#sf-song=<Nutzlast>
 // Nutzlast = "z" + base64url(deflate-raw(JSON)) oder "r" + base64url(JSON), ohne Padding.
-// JSON: [version, title, artist, parts, bpm?]
-// parts: [[type, bars, text?, drums?, name?], ...]
-// Live importiert nie von allein aus der Adresszeile. Nur das Blatt im Song-Dialog ruft decodeShareInput auf.
+// JSON: [version, title, artist, parts, bpm?, ...extra]
+// parts: [[type, bars, text?, drums?, name?, sketch?, ...extra], ...]
+// Index 5 (sketch) darf ein String, ein Objekt oder null sein. Er und jedes
+// weitere optionale Feld werden ignoriert.
+// Die Web-Adresszeile löst keinen Import aus. Nur das Blatt im Song-Dialog
+// und ein eingehender schlagfertiglive://-Link.
+
 
 export const SHARE_PARAM = "sf-song";
 export const SHARE_VERSION = 1;
@@ -153,17 +159,24 @@ function cueOf(label, text, drums) {
 
 function mapPart(row) {
   if (!Array.isArray(row)) throw new ShareImportError("bad");
-  const known = typeof row[0] === "string" && KNOWN.has(row[0]);
-  const type = known ? row[0] : "custom";
-  const bars = readBars(row[1]);
+  // Only the first five slots are read. Index 5 is Schlagfertigs optional
+  // sketch (string, object, or null). Later slots are reserved and ignored.
+  const typeRaw = row[0];
+  const barsRaw = row[1];
+  const text = row[2];
+  const drums = row[3];
+  const name = row[4];
+  const known = typeof typeRaw === "string" && KNOWN.has(typeRaw);
+  const type = known ? typeRaw : "custom";
+  const bars = readBars(barsRaw);
   if (bars == null) return null;
   const id = SECTION[type] || "X";
   let label = "";
   if (id === "X") {
-    if (type === "custom") label = clip(oneLine(row[4]), 60) || "Eigener Teil";
+    if (type === "custom") label = clip(oneLine(name), 60) || "Eigener Teil";
     else label = X_LABEL[type] || "Eigener Teil";
   }
-  return { id, bars, cue: cueOf(label, row[2], row[3]) };
+  return { id, bars, cue: cueOf(label, text, drums) };
 }
 
 function unpackToChart(data) {
@@ -286,4 +299,88 @@ export function applyShareToForm(chart, bpmValue, imported, takeBpm) {
     chart: next,
     bpm: useBpm ? String(incoming) : (bpmValue == null ? "" : String(bpmValue)),
   };
+}
+
+const LIVE_SCHEME = "schlagfertiglive:";
+
+function liveImportAction(url) {
+  const host = String(url.hostname || "").toLowerCase();
+  const path = String(url.pathname || "").replace(/^\/+|\/+$/g, "").toLowerCase();
+  const target = host || path;
+  if (target === "import-song" || target === "import") return target;
+  return null;
+}
+
+function payloadFromHash(hash) {
+  const bare = String(hash || "").replace(/^#/, "");
+  if (!bare) return "";
+  const query = bare.includes("?") ? bare.slice(bare.indexOf("?") + 1) : bare;
+  try {
+    return new URLSearchParams(query).get(SHARE_PARAM) || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+// schlagfertiglive://import-song?sf-song=… or #sf-song=…
+// schlagfertiglive://import without a payload is ignored.
+// Anything that is not this scheme returns null, including a normal web hash.
+export function readLiveImportUrl(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return null;
+  let url;
+  try { url = new URL(raw); }
+  catch (_) { return null; }
+  if (String(url.protocol || "").toLowerCase() !== LIVE_SCHEME) return null;
+  const action = liveImportAction(url);
+  if (!action) return null;
+  const fromQuery = url.searchParams.get(SHARE_PARAM) || "";
+  const payload = String(fromQuery || payloadFromHash(url.hash) || "").trim();
+  if (payload) return { kind: "import", payload };
+  if (action === "import") return { kind: "ignore" };
+  return { kind: "invalid" };
+}
+
+// Cold start can deliver the same URL via getLaunchUrl and appUrlOpen.
+// The second copy inside the window is dropped. A later open still comes through.
+export function createLiveImportGate(windowMs = 1500) {
+  const wait = Number.isFinite(windowMs) && windowMs >= 0 ? windowMs : 1500;
+  let lastUrl = "";
+  let lastAt = -Infinity;
+  return function acceptLiveImport(url, now = Date.now()) {
+    const key = String(url || "");
+    if (!key) return false;
+    if (key === lastUrl && now - lastAt < wait) return false;
+    lastUrl = key;
+    lastAt = now;
+    return true;
+  };
+}
+
+function normName(value) {
+  return oneLine(value).toLowerCase();
+}
+
+// Exact title, and title+artist ahead of title-only. Weak partials are not suggested.
+export function suggestExistingSong(songs, imported) {
+  const title = normName(imported && imported.title);
+  const artist = normName(imported && imported.artist);
+  if (!title) return null;
+  const list = Array.isArray(songs) ? songs : [];
+  let best = null;
+  let bestScore = 0;
+  for (const song of list) {
+    if (!song) continue;
+    const songTitle = normName(song.title);
+    const songArtist = normName(song.artist);
+    if (!songTitle) continue;
+    let score = 0;
+    if (songTitle === title && artist && songArtist === artist) score = 3;
+    else if (songTitle === title) score = 2;
+    if (score > bestScore) {
+      best = song;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 2 ? best : null;
 }
