@@ -52,7 +52,7 @@ function rowId(song) {
   return song.ps_id || (String(song.id) + ":" + String(song.position || ""));
 }
 
-export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChartText, narrow, onNext, showClick, stack, onTapBpm, onCycleMeter, onMetronome }) {
+export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, narrow, onNext, showClick, stack, onTapBpm, onCycleMeter, onMetronome }) {
   const { t } = useI18n();
   const disabled = !nextSong || (current && rowId(nextSong) === rowId(current));
   const clickSize = stack ? 124 : (narrow ? 112 : 148);
@@ -71,11 +71,6 @@ export function GigDock({ current, nextSong, bpmNow, bpmNext, bpmDelta, nextChar
         {nextSong && (bpmNext || bpmNow) ? (
           <div style={{ fontFamily:"'Space Mono',monospace", fontWeight:700, fontSize: stack ? 15 : (narrow ? 16 : 20), letterSpacing:"0.02em", marginTop:4, lineHeight:1, color:C.teal }}>
             {bpmNow && bpmDelta ? (bpmNow + "  \u2192  " + bpmNext + (bpmDelta > 0 ? "  \u2191" : "  \u2193")) : ((bpmNext || bpmNow) + " BPM")}
-          </div>
-        ) : null}
-        {!stack && nextSong && nextChartText ? (
-          <div style={{ fontFamily:"'Raleway',sans-serif", fontWeight:600, fontSize:12, marginTop:4, color:C.gray }}>
-            {nextChartText}
           </div>
         ) : null}
       </div>

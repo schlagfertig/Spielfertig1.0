@@ -1,13 +1,21 @@
 // Chart / song-form display in a setlist.
-// Inline keeps the previous strip inside the current song.
-// Pop-up leaves every row compact and paints the form over the list.
+// The form never renders inside a row or the dock. A song that has a
+// form always gets the Ablauf / Form button, and that button only opens
+// the pop-up. Older saved view prefs cannot bring the inline strip back.
 
-export function showChartInline(prefs, chartReady) {
-  return !!(prefs && prefs.chart && !prefs.chartPopup && chartReady);
+export function showChartInline() {
+  return false;
 }
 
-export function showChartButton(prefs, chartReady) {
-  return !!(prefs && prefs.chart && prefs.chartPopup && chartReady);
+export function showChartButton(chartReady) {
+  return !!chartReady;
+}
+
+// Tapping Ablauf opens that song's pop-up. The playhead is not an input
+// to the chart id, so peeking at an upcoming song leaves NOW in place.
+export function chartTap(nowId, openId, songId) {
+  const now = nowId == null || nowId === "" ? null : nowId;
+  return { nowId: now, chartId: chartIdAfterToggle(openId, songId) };
 }
 
 export function chartIdAfterToggle(openId, songId) {

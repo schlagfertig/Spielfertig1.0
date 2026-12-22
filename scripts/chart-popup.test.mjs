@@ -1,11 +1,14 @@
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 
 register(new URL("./ext-loader.mjs", import.meta.url));
 
 const { translate } = await import("../src/i18n.js");
+const { readViewPrefs } = await import("../src/viewPrefsState.js");
 const {
   showChartInline,
   showChartButton,
+  chartTap,
   chartIdAfterToggle,
   chartIdAfterPlayheadChange,
   CHART_FIT_STEPS,
@@ -22,17 +25,12 @@ function assert(cond, msg) {
   }
 }
 
-const ready = true;
-assert(showChartInline({ chart: true }, ready) === true, "chart on, pop-up off stays inline");
-assert(showChartButton({ chart: true }, ready) === false, "pop-up defaults off so there is no chart button");
-assert(showChartInline({ chart: true, chartPopup: false }, ready) === true, "explicit pop-up off stays inline");
-assert(showChartInline({ chart: true, chartPopup: true }, ready) === false, "pop-up on hides the inline strip");
-assert(showChartButton({ chart: true, chartPopup: true }, ready) === true, "pop-up on shows the chart button");
-assert(showChartInline({ chart: false, chartPopup: true }, ready) === false, "chart hidden wins over pop-up");
-assert(showChartButton({ chart: false, chartPopup: true }, ready) === false, "chart hidden has no button");
-assert(showChartInline({ chart: true, chartPopup: true }, false) === false, "a song without a chart stays compact");
-assert(showChartButton({ chart: true, chartPopup: true }, false) === false, "a song without a chart has no button");
-assert(showChartInline(null, ready) === false && showChartButton(undefined, ready) === false, "missing prefs show nothing");
+assert(showChartInline() === false, "the setlist never paints an inline chart");
+assert(showChartInline({ chart: true, chartPopup: false }, true) === false, "an old inline preference stays compact");
+assert(showChartInline({ chart: true }, true) === false, "a saved chart flag does not expand the row");
+assert(showChartButton(true) === true, "a song with a form gets the Ablauf button");
+assert(showChartButton(false) === false, "a song without a form has no button");
+assert(showChartButton(null) === false && showChartButton(undefined) === false, "missing chart stays clean");
 
 assert(chartIdAfterToggle(null, "a") === "a", "the chart button opens that song");
 assert(chartIdAfterToggle("a", "a") === null, "the same button closes the pop-up");
@@ -40,13 +38,38 @@ assert(chartIdAfterToggle("a", "b") === "b", "another song's button switches the
 assert(chartIdAfterToggle("a", "") === "a", "an empty id does not dismiss");
 assert(chartIdAfterToggle(null, null) === null, "nothing open stays closed");
 
+const peek = chartTap("now-africa", null, "upcoming-rosanna");
+assert(peek.nowId === "now-africa", "peeking at an upcoming song leaves NOW");
+assert(peek.chartId === "upcoming-rosanna", "peeking opens that song's pop-up");
+const same = chartTap(peek.nowId, peek.chartId, "upcoming-rosanna");
+assert(same.nowId === "now-africa" && same.chartId === null, "tapping Ablauf again closes it and NOW stays");
+const other = chartTap("now-africa", "upcoming-rosanna", "later-hold");
+assert(other.nowId === "now-africa" && other.chartId === "later-hold", "another row switches the pop-up without moving NOW");
+const fromNow = chartTap("now-africa", null, "now-africa");
+assert(fromNow.nowId === "now-africa" && fromNow.chartId === "now-africa", "the NOW card opens its own form without changing songs");
+const closed = chartTap(null, null, "upcoming-rosanna");
+assert(closed.nowId === null && closed.chartId === "upcoming-rosanna", "opening a form before a song is current does not select it");
+
+const oldPrefs = readViewPrefs(JSON.stringify({
+  notes: false, lyrics: true, chart: false, chartPopup: true, extra: 1,
+}));
+assert(oldPrefs.notes === false && oldPrefs.lyrics === true, "older display toggles still load");
+assert(oldPrefs.click === true && oldPrefs.drummer === true, "missing keys keep their defaults");
+assert(oldPrefs.chart === false, "the print dialog still receives a saved chart flag");
+assert(!Object.prototype.hasOwnProperty.call(oldPrefs, "chartPopup"), "the removed pop-up flag is ignored");
+assert(oldPrefs.extra === undefined, "unknown keys are dropped");
+const broken = readViewPrefs("{not json");
+assert(broken.notes === true && broken.chart === true, "broken storage falls back without throwing");
+const weird = readViewPrefs(JSON.stringify({ chart: "yes", chartPopup: { on: true }, notes: "no" }));
+assert(weird.chart === true && weird.notes === true && weird.chartPopup === undefined, "non-booleans do not throw and do not stick");
+const fresh = readViewPrefs(null);
+assert(fresh.notes && fresh.lyrics && fresh.click && fresh.drummer && fresh.chart, "empty storage uses the defaults");
+
 assert(chartIdAfterPlayheadChange("a", "set\0s1", "set\0s1") === "a", "the pop-up stays while the playhead is still");
 assert(chartIdAfterPlayheadChange("a", "set\0s1", "set\0s2") === null, "the next pedal closes the pop-up");
 assert(chartIdAfterPlayheadChange("a", "set\0s1", "other\0s1") === null, "changing set closes the pop-up");
 assert(chartIdAfterPlayheadChange(null, "set\0s1", "set\0s2") === null, "a closed pop-up stays closed when the song changes");
 
-assert(translate("de", "prefs.chartPopup") === "▣ Pop-up", "German pop-up toggle");
-assert(translate("en", "prefs.chartPopup") === "▣ Pop-up", "English pop-up toggle");
 assert(translate("de", "chart.popupOpen") === "Songablauf", "German chart name");
 assert(translate("en", "chart.popupOpen") === "Song form", "English chart name");
 assert(translate("de", "chart.popupMark") === "Ablauf", "German chart button");
@@ -55,8 +78,29 @@ assert(translate("de", "chart.popupClose") === "Songablauf schließen", "German 
 assert(translate("en", "chart.popupClose") === "Close song form", "English close label");
 assert(translate("de", "chart.popupAria", { title: "Africa" }) === "Songablauf · Africa", "German dialog name keeps the title");
 assert(translate("en", "chart.popupAria", { title: "Africa" }) === "Song form · Africa", "English dialog name keeps the title");
-assert(translate("de", "prefs.chartPopupTitle").includes("Setlist"), "German toggle explains the compact setlist");
-assert(translate("en", "prefs.chartPopupTitle").includes("setlist"), "English toggle explains the compact setlist");
+assert(translate("de", "prefs.notes") === "📝 Notizen", "German notes toggle stays");
+assert(translate("en", "prefs.lyrics") === "📓 Lyrics", "English lyrics toggle stays");
+assert(translate("de", "prefs.chart") === "▦ Chart", "the print dialog still has a chart label");
+assert(translate("de", "prefs.chartPopup") === "prefs.chartPopup", "the pop-up toggle copy is gone");
+assert(translate("en", "prefs.chartPopupTitle") === "prefs.chartPopupTitle", "the pop-up toggle hint is gone");
+
+function source(name) {
+  return readFileSync(new URL("../src/" + name, import.meta.url), "utf8");
+}
+const buttonSrc = source("chartPopup.jsx");
+assert(buttonSrc.includes("e.stopPropagation()"), "Ablauf stops the row press so peeking does not change NOW");
+assert(buttonSrc.includes('t("chart.popupMark")'), "the button uses the Ablauf / Form label");
+for (const file of ["gigMode.jsx", "gigNow.jsx", "gigDock.jsx", "shared.jsx"]) {
+  const src = source(file);
+  assert(!src.includes("ChartStrip"), file + " does not render an inline chart");
+  assert(!src.includes("nextChartText"), file + " does not put a chart line in the dock");
+  assert(!src.includes("ChartPopupToggle"), file + " has no pop-up toggle");
+  assert(!src.includes("prefs.chartPopup") && !src.includes("\"chartPopup\""), file + " does not branch on the old pop-up pref");
+}
+const prefsSrc = source("viewPrefs.jsx");
+assert(!prefsSrc.includes("Pop-up") && !prefsSrc.includes("chartPopup"), "live prefs no longer offer the chart toggles");
+assert(prefsSrc.includes('t("prefs.notes")') && prefsSrc.includes('t("prefs.lyrics")'), "notes and lyrics toggles stay");
+assert(prefsSrc.includes("showChart"), "the print dialog can still opt into the chart chip");
 
 const big = CHART_FIT_STEPS[0];
 const floor = CHART_FIT_STEPS[CHART_FIT_STEPS.length - 1];
