@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { C } from "./core";
 import { Btn, useSwipeBack } from "./ui";
-import { FoldBtn } from "./songPanels";
 import { useI18n } from "./i18n.jsx";
 import { normalizeChart, feelLabel, sectionLabel } from "./chart";
 import {
@@ -9,16 +8,69 @@ import {
   chartFitMetrics, chartFitVars, chartFitWide, chartFormGridStyle, pickChartFit,
 } from "./chartPopup.js";
 
-export function ChartFoldButton({ open, onClick }) {
+const CHART_INK = "#071512";
+const CHART_PAPER = "#f7fbfa";
+
+function chartButtonColors(tone, open) {
+  const light = C.bg === "#f4f4f2";
+  if (tone === "now") {
+    return {
+      background: open ? CHART_PAPER : CHART_INK,
+      color: open ? CHART_INK : CHART_PAPER,
+      border: "1px solid rgba(0,0,0,0.55)",
+    };
+  }
+  if (light) {
+    return {
+      background: open ? CHART_INK : "#0f6f61",
+      color: CHART_PAPER,
+      border: "1px solid " + (open ? CHART_INK : "#0f6f61"),
+    };
+  }
+  return {
+    background: open ? CHART_INK : C.teal,
+    color: open ? C.teal : CHART_INK,
+    border: "1px solid " + (open ? C.teal : "transparent"),
+  };
+}
+
+export function ChartFoldButton({ open, onClick, tone = "row", block = false }) {
   const { t } = useI18n();
+  const now = tone === "now";
+  const colors = chartButtonColors(tone, !!open);
   return (
-    <FoldBtn
-      on={!!open}
+    <button
+      type="button"
+      data-marker="chart"
+      data-chart-btn="1"
+      data-chart-tone={now ? "now" : "row"}
+      aria-label={open ? t("chart.popupClose") : t("chart.popupOpen")}
+      aria-pressed={!!open}
       title={open ? t("chart.popupClose") : t("chart.popupOpen")}
-      label={t("chart.popupMark")}
-      marker="chart"
-      onClick={onClick}
-    />
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); if (onClick) onClick(e); }}
+      style={{
+        ...colors,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: block ? "100%" : undefined,
+        boxSizing: "border-box",
+        borderRadius: 8,
+        cursor: "pointer",
+        fontSize: now ? 15 : 13,
+        fontWeight: 800,
+        letterSpacing: "0.02em",
+        padding: now ? "0 14px" : "0 12px",
+        minHeight: 44,
+        minWidth: block ? 0 : (now ? 88 : 76),
+        flexShrink: 0,
+        fontFamily: "inherit",
+        lineHeight: 1,
+        touchAction: "manipulation",
+        WebkitTapHighlightColor: "transparent",
+      }}
+    >{t("chart.popupMark")}</button>
   );
 }
 

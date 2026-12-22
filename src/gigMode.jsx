@@ -5,10 +5,10 @@ import { useIsNarrow, useOffline, useSwipeBack, HeadToggle, Btn, Field, Modal } 
 import { GigDock } from "./gigDock";
 import { GigNowCard } from "./gigNow";
 import { SongFold, FoldBtn } from "./songPanels";
-import { useViewPrefs, ViewPrefBar, ChartPopupToggle } from "./viewPrefs";
-import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialties, chartSummary } from "./chart";
+import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
+import { hasChart, songChart, songNotes, songDuration, songMeter, packSpecialties } from "./chart";
 import { ChartFoldButton, ChartPopup } from "./chartPopup.jsx";
-import { chartIdAfterPlayheadChange, chartIdAfterToggle, showChartButton } from "./chartPopup.js";
+import { chartIdAfterPlayheadChange, chartTap, showChartButton } from "./chartPopup.js";
 import { useWakeLock } from "./wakeLock";
 import { hapticTap } from "./haptics";
 import { isPedalTypingTarget, pedalKeyDecision, pedalNeighbor, pedalShouldSwallow } from "./gigPedal";
@@ -54,7 +54,7 @@ function menuBtn(on) {
   };
 }
 
-function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPress, shellStyle, children }) {
+function SwipeSongRow({ label, skipped, queued, onSkip, onQueue, onPress, shellStyle, children }) {
   const { t } = useI18n();
   const rootRef = useRef(null);
   const skipRef = useRef(onSkip);
@@ -205,7 +205,7 @@ function SwipeSongRow({ label, skipped, queued, opacity, onSkip, onQueue, onPres
           touchAction: "pan-y",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, opacity }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           {children}
         </div>
         {menu && (
@@ -389,11 +389,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   };
   const toggleChart = (song) => {
     if (!song) return;
-    setChartSongId(cur => chartIdAfterToggle(cur, song.ps_id));
-  };
-  const toggleDisplay = (key) => {
-    if (key === "chart" || key === "chartPopup") setChartSongId(null);
-    togglePref(key);
+    setChartSongId(cur => chartTap(currentSongId, cur, song.ps_id).chartId);
   };
 
   const saveNotes = async () => {
@@ -416,8 +412,6 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
   pedalRef.current.nextSong = nextSong;
   pedalRef.current.prevSong = prevSong;
   pedalRef.current.selectSong = selectSong;
-  const nextChart = nextSong ? songChart(nextSong) : null;
-  const nextChartText = nextChart && hasChart(nextChart) ? chartSummary(nextChart) : "";
   const bpmNow = current && current.bpm > 0 ? current.bpm : 0;
   const bpmNext = nextSong && nextSong.bpm > 0 ? nextSong.bpm : 0;
   const bpmDelta = bpmNow && bpmNext && bpmNow !== bpmNext ? bpmNext - bpmNow : 0;
@@ -467,12 +461,11 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
               }}>{label}</button>
             );
           })}
-          {!showExtra && <ChartPopupToggle dock on={!!prefs.chartPopup} onClick={() => toggleDisplay("chartPopup")} />}
         </div>
         {showExtra && (
           <div style={{ padding: narrow ? "8px 12px 10px" : "8px 16px 10px", background: "#161a1d", borderBottom: "1px solid #151515" }}>
             <div style={{ color: C.grayDim, fontSize: 9, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", marginBottom: 6 }}>{t("common.display")}</div>
-            <ViewPrefBar prefs={prefs} toggle={toggleDisplay} showDrummer={multiDrummer} showChartPopup />
+            <ViewPrefBar prefs={prefs} toggle={togglePref} showDrummer={multiDrummer} />
           </div>
         )}
       </div>
@@ -497,7 +490,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           const opacity = skippedRow ? 0.38 : !currentSongId ? 1 : isCurrent ? 1 : isNext ? 0.75 : 0.35;
           const notes = songNotes(song);
           const chart = songChart(song);
-          const chartBtn = !skippedRow && showChartButton(prefs, hasChart(chart));
+          const chartBtn = showChartButton(hasChart(chart));
           const chartOpen = chartBtn && chartSongId != null && String(chartSongId) === String(song.ps_id);
           const notesOpen = !skippedRow && prefs.notes && gigNotesId === song.ps_id;
           const lyricsOpen = !skippedRow && prefs.lyrics && gigLyricsId === song.ps_id;
@@ -549,20 +542,19 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
                   label={song.title}
                   skipped={skippedRow}
                   queued={isQueued}
-                  opacity={opacity}
                   onSkip={() => toggleSkip(song)}
                   onQueue={() => toggleQueue(song)}
                   onPress={() => pickSong(song)}
                   shellStyle={shellStyle}
                 >
-                  <div style={{ width: 26, textAlign: "center", flexShrink: 0 }}>
+                  <div style={{ width: 26, textAlign: "center", flexShrink: 0, opacity }}>
                     {skippedRow
                       ? <div style={{ color: C.grayDim, fontSize: 11, letterSpacing: ".04em" }}>⊘</div>
                       : isNext && !isQueued
                         ? <div style={{ color: C.textMute, fontSize: 10, letterSpacing: ".04em" }}>NEXT</div>
                         : <div style={{ color: C.grayDim, fontSize: 13, fontFamily: "'Space Mono',monospace" }}>{isEncore ? encoreIdx : setNum}</div>}
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ flex: 1, minWidth: 0, opacity }}>
                     <div style={{
                       color: skippedRow ? C.grayDim : C.textDim,
                       fontFamily: "'Raleway',sans-serif", fontWeight: 700,
@@ -670,7 +662,6 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
           bpmNow={bpmNow}
           bpmNext={bpmNext}
           bpmDelta={bpmDelta}
-          nextChartText={prefs.chartPopup ? "" : nextChartText}
           narrow={narrow}
           showClick={showClickDock}
           onMetronome={() => hapticTap()}
@@ -680,7 +671,7 @@ function GigMode({ playlist, songsInSet, setCounts, setDurations, setDrummers, a
       {(() => {
         const popupSong = chartSongId == null ? null : orderedSongs.find(s => String(s.ps_id) === String(chartSongId));
         const popupChart = popupSong ? songChart(popupSong) : null;
-        if (!popupSong || isSkipped(popupSong) || !showChartButton(prefs, hasChart(popupChart))) return null;
+        if (!popupSong || !showChartButton(hasChart(popupChart))) return null;
         return <ChartPopup song={popupSong} chart={popupChart} onClose={() => setChartSongId(null)} />;
       })()}
       {editSong && (

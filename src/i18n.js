@@ -299,8 +299,6 @@ const ROWS = [
   ["prefs.click", "⏱ Click", "⏱ Click"],
   ["prefs.drummer", "🥁 Drummer", "🥁 Drummer"],
   ["prefs.chart", "▦ Chart", "▦ Chart"],
-  ["prefs.chartPopup", "▣ Pop-up", "▣ Pop-up"],
-  ["prefs.chartPopupTitle", "Songablauf als Pop-up — die Setlist bleibt kompakt", "Song form as a pop-up — the setlist stays compact"],
 
   ["setlists.title", "Setlists", "Setlists"],
   ["setlists.new", "+ Neue Setlist", "+ New setlist"],

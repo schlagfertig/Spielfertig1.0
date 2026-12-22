@@ -605,7 +605,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
               <Btn variant="ghost" size="sm" onClick={()=>setPrintOpen(false)}>✕</Btn>
             </div>
             <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>{t("editor.printSize")}{multiDrummer ? " " + t("editor.printNoColors") : ""}</div>
-            <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} showDrummer={multiDrummer} />
+            <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} showDrummer={multiDrummer} showChart />
             <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, multiDrummer ? printPrefs : { ...printPrefs, drummer: false }, setDrummers, { showDrummer: multiDrummer, lang }); setPrintOpen(false); }}>{t("editor.print")}</Btn>
           </div>
         </div>
