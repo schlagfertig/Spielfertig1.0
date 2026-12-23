@@ -9,8 +9,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        // Main.storyboard's initial view controller is Capacitor.CAPBridgeViewController.
-        window?.rootViewController = CAPBridgeViewController()
+        // Main.storyboard's initial view controller is App.AppBridgeViewController.
+        window?.rootViewController = AppBridgeViewController()
         window?.makeKeyAndVisible()
 
         for context in connectionOptions.urlContexts {
