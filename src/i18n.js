@@ -385,6 +385,8 @@ const ROWS = [
   ["editor.printSize", "Punkte abwählen = größere Schrift für die Boden-Setlist.", "Turn items off for larger type on a floor setlist."],
   ["editor.printNoColors", "Drummer-Farben gibt es auf dem Ausdruck nicht.", "Drummer colors don't print."],
   ["editor.print", "Drucken", "Print"],
+  ["editor.printBusy", "Drucken…", "Printing…"],
+  ["editor.printFail", "Drucken ist fehlgeschlagen.", "Printing failed."],
   ["editor.importTitle", "Setlist importieren", "Import a setlist"],
   ["editor.importBody", "Text einfügen. SET 1 / SET 2 / SET 3 / ZUGABEN werden erkannt.", "Paste text. SET 1 / SET 2 / SET 3 / ENCORE (and ZUGABEN) are recognized."],
   ["editor.importPh", "SET 1\n1. Titel – Artist", "SET 1\n1. Title – Artist"],

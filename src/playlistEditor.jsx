@@ -6,6 +6,7 @@ import { Btn, Field, SealLine, Spinner, useIsNarrow, useSwipeBack, ToolTile } fr
 import { DragHandle, SongRowMove } from "./songRow";
 import { useSongDrag } from "./useSongDrag";
 import { exportPDF } from "./songPdf";
+import { printErrorMessage } from "./nativePrint";
 import { GigMode } from "./gigMode";
 import { parseSetlistText, matchParsedSongs } from "./playlistImport";
 import { useViewPrefs, ViewPrefBar } from "./viewPrefs";
@@ -44,6 +45,8 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
   const [gigMode, setGigMode]     = useState(!!startInGig);
   const [orderEdit, setOrderEdit] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [printBusy, setPrintBusy] = useState(false);
+  const [printError, setPrintError] = useState("");
   const [printPrefs, togglePrintPref] = useViewPrefs();
   const [dragId, setDragId]       = useState(null);
   const [over, setOver]           = useState(null);
@@ -323,6 +326,32 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
     } else { show(url,"success"); }
   };
 
+  const openPrint = () => {
+    setPrintError("");
+    setPrintOpen(true);
+  };
+
+  const closePrint = () => {
+    if (printBusy) return;
+    setPrintOpen(false);
+    setPrintError("");
+  };
+
+  const runPrint = async () => {
+    if (printBusy) return;
+    setPrintBusy(true);
+    setPrintError("");
+    try {
+      await exportPDF(playlist, allSongs, playlistSongs, bandName, multiDrummer ? printPrefs : { ...printPrefs, drummer: false }, setDrummers, { showDrummer: multiDrummer, lang });
+      setPrintOpen(false);
+    } catch (err) {
+      const reason = printErrorMessage(err);
+      setPrintError(reason ? t("editor.printFail") + " " + reason : t("editor.printFail"));
+    } finally {
+      setPrintBusy(false);
+    }
+  };
+
   const shareSetlist = async (e) => {
     if (e) { e.stopPropagation(); e.preventDefault(); }
     const text = formatSetlistText({
@@ -558,7 +587,7 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
         <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
           {canEdit && <ToolTile style={tileStyle} icon="↕" label={orderEdit ? t("common.done") : t("editor.order")} active={orderEdit} onClick={()=>setOrderEdit(o=>!o)}/>}
           {canEdit && <ToolTile style={tileStyle} icon="📥" label={t("editor.import")} onClick={()=>setImportOpen(true)}/>}
-          <ToolTile style={tileStyle} icon="🖨" label={t("editor.pdf")} onClick={()=>setPrintOpen(true)}/>
+          <ToolTile style={tileStyle} icon="🖨" label={t("editor.pdf")} onClick={openPrint}/>
           <ToolTile style={tileStyle} icon="📤" label={t("editor.share")} onClick={shareSetlist}/>
           <ToolTile style={tileStyle} icon="🔗" label={t("editor.link")} onClick={sharePl}/>
           <ToolTile style={tileStyle} icon="☰" label={t("editor.overview")} onClick={()=>setOverviewOpen(true)}/>
@@ -602,11 +631,12 @@ function PlaylistEditor({ playlist, allSongs, playlistSongs, cachedSetDrummers, 
           <div style={{ background:C.bgCard, border:"1px solid "+C.grayDim, borderRadius:8, padding:22, maxWidth:440, width:"100%" }}>
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
               <span style={{ color:C.teal, fontWeight:700, fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase" }}>{t("editor.printTitle")}</span>
-              <Btn variant="ghost" size="sm" onClick={()=>setPrintOpen(false)}>✕</Btn>
+              <Btn variant="ghost" size="sm" disabled={printBusy} onClick={closePrint}>✕</Btn>
             </div>
             <div style={{ color:C.grayDim, fontSize:12, marginBottom:12 }}>{t("editor.printSize")}{multiDrummer ? " " + t("editor.printNoColors") : ""}</div>
             <ViewPrefBar prefs={printPrefs} toggle={togglePrintPref} showDrummer={multiDrummer} showChart />
-            <div style={{ height:14 }}/><Btn full onClick={()=>{ exportPDF(playlist, allSongs, playlistSongs, bandName, multiDrummer ? printPrefs : { ...printPrefs, drummer: false }, setDrummers, { showDrummer: multiDrummer, lang }); setPrintOpen(false); }}>{t("editor.print")}</Btn>
+            <div style={{ height:14 }}/><Btn full disabled={printBusy} onClick={runPrint}>{printBusy ? t("editor.printBusy") : t("editor.print")}</Btn>
+            {printError ? <div style={{ color:C.red, fontSize:12, marginTop:10, lineHeight:1.4 }}>{printError}</div> : null}
           </div>
         </div>
       )}

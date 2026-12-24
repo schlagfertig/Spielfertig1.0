@@ -17,6 +17,13 @@ export function isPrintCancel(result) {
   return !!(result && (result.cancelled === true || result.completed === false));
 }
 
+export function printErrorMessage(err) {
+  if (!err) return "";
+  if (typeof err === "string") return err.trim();
+  const text = err.message || err.errorMessage || err.localizedDescription || "";
+  return String(text).trim();
+}
+
 async function loadNativePrintPlugin() {
   const { registerPlugin } = await import("@capacitor/core");
   return registerPlugin("NativePrint");
