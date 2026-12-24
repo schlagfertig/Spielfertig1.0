@@ -251,7 +251,11 @@ assert(pluginSrc.includes("CAPBridgedPlugin") && pluginSrc.includes('jsName = "N
 assert(pluginSrc.includes("WKWebView") && pluginSrc.includes("viewPrintFormatter"), "the Swift plugin renders print HTML in WKWebView");
 assert(pluginSrc.includes("UIPrintPageRenderer") && pluginSrc.includes("UIGraphicsPDFRenderer"), "the Swift plugin writes a real A4 PDF");
 assert(pluginSrc.includes("printingItem"), "AirPrint receives the generated PDF file");
-assert(pluginSrc.includes("printInteractionControllerParentViewController"), "the print sheet has a parent view controller for UIScene");
+assert(!pluginSrc.includes("func printInteractionControllerParentViewController"), "iPhone uses the standard modal print sheet without a parent view controller");
+assert(pluginSrc.includes("printInteractionControllerDidPresentPrinterOptions"), "the plugin tracks when the print sheet actually appears");
+assert(pluginSrc.includes("didPresentPrintSheet"), "iPhone print presentation is tracked");
+assert(pluginSrc.includes("printPresentTimeout") && pluginSrc.includes("1.5"), "iPhone print presentation has a 1.5s watchdog");
+assert(pluginSrc.includes("schedulePrintWatchdog") && pluginSrc.includes("cancelPrintWatchdog"), "the iPhone print watchdog is scheduled and cancelled");
 assert(pluginSrc.includes("UIActivityViewController"), "a failed print sheet falls back to the share sheet");
 assert(pluginSrc.includes("UIPrintInteractionController"), "the Swift plugin uses AirPrint");
 assert(!pluginSrc.includes("UIMarkupTextPrintFormatter"), "the Swift plugin no longer uses the legacy markup formatter");
