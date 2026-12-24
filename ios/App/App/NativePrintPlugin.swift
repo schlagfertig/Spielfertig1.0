@@ -13,12 +13,16 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
     private static let a4Paper = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
     private static let a4Margins = UIEdgeInsets(top: 22.68, left: 34.02, bottom: 22.68, right: 34.02)
     private static let loadTimeout: TimeInterval = 20
+    private static let printPresentTimeout: TimeInterval = 1.5
 
     private var htmlLoader: PrintHTMLLoader?
     private var printWebView: WKWebView?
     private var loadTimeoutWork: DispatchWorkItem?
+    private var printWatchdogWork: DispatchWorkItem?
     private var activeCall: CAPPluginCall?
     private var pdfURL: URL?
+    private var didPresentPrintSheet = false
+    private var ignorePrintCompletion = false
 
     @objc func printHtml(_ call: CAPPluginCall) {
         let html = (call.getString("html") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -33,10 +37,14 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
         }
     }
 
-    public func printInteractionControllerParentViewController(
+    // iPhone presents the print sheet modally. A parent view controller that is
+    // not a UINavigationController makes present() succeed while the sheet never
+    // appears and the completion handler never runs.
+    public func printInteractionControllerDidPresentPrinterOptions(
         _ printInteractionController: UIPrintInteractionController
-    ) -> UIViewController? {
-        topViewController()
+    ) {
+        didPresentPrintSheet = true
+        cancelPrintWatchdog()
     }
 
     private func startPrint(html: String, jobName: String, call: CAPPluginCall) {
@@ -159,6 +167,8 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
             let completion: UIPrintInteractionController.CompletionHandler = { [weak self] _, completed, error in
                 DispatchQueue.main.async {
                     guard let self = self else { return }
+                    self.cancelPrintWatchdog()
+                    if self.ignorePrintCompletion { return }
                     if let error = error {
                         self.finishReject(error.localizedDescription)
                         return
@@ -173,6 +183,7 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
 
             let presented: Bool
             if UIDevice.current.userInterfaceIdiom == .pad {
+                cancelPrintWatchdog()
                 guard let hostView = topViewController()?.view ?? bridge?.viewController?.view else {
                     presentShareSheet(pdfURL: pdfURL)
                     return
@@ -185,15 +196,44 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
                 )
                 presented = controller.present(from: anchor, in: hostView, animated: true, completionHandler: completion)
             } else {
+                didPresentPrintSheet = false
+                ignorePrintCompletion = false
+                schedulePrintWatchdog(controller: controller, pdfURL: pdfURL)
                 presented = controller.present(animated: true, completionHandler: completion)
             }
 
             if presented {
                 return
             }
+            cancelPrintWatchdog()
         }
 
         presentShareSheet(pdfURL: pdfURL)
+    }
+
+    private func schedulePrintWatchdog(controller: UIPrintInteractionController, pdfURL: URL) {
+        cancelPrintWatchdog()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.printWatchdogWork = nil
+            // Check the host, not topViewController(): that helper walks into a
+            // presented sheet, whose own presentedViewController is always nil.
+            let hostPresented = self.bridge?.viewController?.presentedViewController
+            guard self.activeCall != nil, !self.didPresentPrintSheet, hostPresented == nil else {
+                return
+            }
+            self.ignorePrintCompletion = true
+            controller.dismiss(animated: false)
+            controller.delegate = nil
+            self.presentShareSheet(pdfURL: pdfURL)
+        }
+        printWatchdogWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.printPresentTimeout, execute: work)
+    }
+
+    private func cancelPrintWatchdog() {
+        printWatchdogWork?.cancel()
+        printWatchdogWork = nil
     }
 
     private func presentShareSheet(pdfURL: URL) {
@@ -264,20 +304,25 @@ public class NativePrintPlugin: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionC
     }
 
     private func finishResolve(_ payload: [String: Any]) {
+        cancelPrintWatchdog()
         let call = activeCall
         activeCall = nil
+        ignorePrintCompletion = false
         cleanupRenderer()
         call?.resolve(payload)
     }
 
     private func finishReject(_ message: String) {
+        cancelPrintWatchdog()
         let call = activeCall
         activeCall = nil
+        ignorePrintCompletion = false
         cleanupRenderer()
         call?.reject(message)
     }
 
     private func cleanupRenderer() {
+        cancelPrintWatchdog()
         loadTimeoutWork?.cancel()
         loadTimeoutWork = nil
         printWebView?.navigationDelegate = nil
