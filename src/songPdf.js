@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { getBandLogo, getLogo, setDrummerName } from "./core";
 import { chartPrintText, hasChart, songChart, songNotes } from "./chart";
 import { formatLongDate, setLabel, translate } from "./i18n.js";
@@ -94,10 +95,17 @@ function printCss(native) {
     + "body.on-notes .notes{order:0;flex:0 1 32%;width:auto;max-width:34%;padding:0;overflow:visible}"
     + "body.on-lyrics .lyrics{order:0;flex:0 1 30%;width:auto;max-width:32%;padding:0;overflow:visible}";
 
+  const bodyFont = native
+    ? "-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif"
+    : "'Raleway',sans-serif";
+  const displayFont = native
+    ? "-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif"
+    : "'Bebas Neue',cursive";
+
   return ""
     + "@page{size:A4;margin:8mm 12mm}"
     + "*{box-sizing:border-box;margin:0;padding:0}"
-    + "html,body{background:#fff;color:#111;font-family:'Raleway',sans-serif}"
+    + "html,body{background:#fff;color:#111;font-family:" + bodyFont + "}"
     + "body{-webkit-print-color-adjust:exact;print-color-adjust:exact;padding-top:var(--bar-h,calc(96px + env(safe-area-inset-top,0px)))}"
     + ".toolbar{position:fixed;top:0;left:0;right:0;z-index:50;background:#111;color:#eee;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
     + ".toolbar .lab{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#888;margin-right:4px}"
@@ -111,13 +119,13 @@ function printCss(native) {
     + ".wm{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:240px;max-width:46%;height:auto;opacity:.05;pointer-events:none;z-index:0}"
     + ".hdr{display:flex;align-items:center;gap:10px;position:relative;z-index:1;flex-shrink:0}"
     + ".hlogo{height:40px;width:auto;object-fit:contain}"
-    + ".hbrand{font-family:'Bebas Neue',cursive;font-size:22px;letter-spacing:.06em;line-height:1}"
+    + ".hbrand{font-family:" + displayFont + ";font-size:22px;letter-spacing:.06em;line-height:1}"
     + ".hlive{display:block;color:#5cc8b8;font-size:20px;letter-spacing:.08em;line-height:0.9;margin-top:2px}"
     + ".hright{flex:1;text-align:right}"
-    + ".hband{font-family:'Bebas Neue',cursive;font-size:16px;color:#444}"
+    + ".hband{font-family:" + displayFont + ";font-size:16px;color:#444}"
     + ".hinfo{font-size:10px;color:#999;margin-top:2px}"
     + ".seal{height:2px;background:linear-gradient(90deg,transparent,#5cc8b8,#5cc8b8,transparent);margin:4px 0 6px;flex-shrink:0}"
-    + ".settitle{font-family:'Bebas Neue',cursive;font-size:18px;letter-spacing:.12em;color:#5cc8b8;margin-bottom:4px;flex-shrink:0}"
+    + ".settitle{font-family:" + displayFont + ";font-size:18px;letter-spacing:.12em;color:#5cc8b8;margin-bottom:4px;flex-shrink:0}"
     + ".setcount{font-size:13px;color:#bbb;letter-spacing:0}"
     + ".songs{flex:1;display:flex;flex-direction:column;justify-content:flex-start;min-height:min-content;position:relative;z-index:1}"
     + ".row{flex:1 1 0;display:flex;align-items:center;gap:8px;min-height:min-content;min-width:0;width:100%;border-bottom:1px solid #ddd;padding:0 2px;position:relative;z-index:1;background:#fff;break-inside:avoid;page-break-inside:avoid}"
@@ -132,7 +140,7 @@ function printCss(native) {
     + "body.on-lyrics .lyrics{display:block;flex:0 1 30%;max-width:32%;font-size:11px;color:#333;line-height:1.35;overflow:visible;overflow-wrap:break-word;word-break:normal;white-space:normal;background:#fff;position:relative;z-index:1}"
     + "body.on-drummer .drummer{display:block;width:56px;flex-shrink:0;text-align:right;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#444;white-space:nowrap;background:#fff;position:relative;z-index:2}"
     + "body.busy .stitle{font-size:var(--title,16px)}"
-    + ".zusep{flex:0 0 auto;padding:8px 4px 4px;font-family:'Bebas Neue',cursive;font-size:16px;letter-spacing:.14em;color:#888;border-bottom:1px solid #ccc}"
+    + ".zusep{flex:0 0 auto;padding:8px 4px 4px;font-family:" + displayFont + ";font-size:16px;letter-spacing:.14em;color:#888;border-bottom:1px solid #ccc}"
     + ".footer{flex-shrink:0;padding-top:4px;font-size:8px;color:#ccc;text-align:center;letter-spacing:.1em;text-transform:uppercase}"
     + (native
       ? printLayout
@@ -291,7 +299,7 @@ function buildPrintHtml(playlist, allSongs, playlistSongs, bandName, seedPrefs, 
   return "<!DOCTYPE html><html><head><meta charset='utf-8'>"
     + "<title>" + esc(playlist.name) + "</title>"
     + "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
-    + "<link href='https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Raleway:wght@400;600;700;800;900&display=swap' rel='stylesheet'>"
+    + (native ? "" : "<link href='https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Raleway:wght@400;600;700;800;900&display=swap' rel='stylesheet'>")
     + "<style>"
     + printCss(native)
     + "</style></head><body" + bodyAttrs + ">"
@@ -308,8 +316,19 @@ function openWebPrint(html) {
   w.document.close();
 }
 
-function readCap() {
-  return typeof window !== "undefined" ? window.Capacitor : undefined;
+function readCap(options) {
+  if (options && options.cap) return options.cap;
+  try {
+    if (Capacitor && typeof Capacitor.isNativePlatform === "function" && Capacitor.isNativePlatform()) {
+      return Capacitor;
+    }
+  } catch (_) {}
+  if (typeof window !== "undefined" && window.Capacitor) return window.Capacitor;
+  try {
+    return Capacitor;
+  } catch (_) {
+    return undefined;
+  }
 }
 
 async function exportNativePDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options) {
@@ -326,14 +345,14 @@ async function exportNativePDF(playlist, allSongs, playlistSongs, bandName, seed
   return deliverPrintHtml({
     html,
     jobName,
-    cap: readCap(),
+    cap: readCap(options),
     plugin: options && options.plugin,
   });
 }
 
 function exportPDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options) {
-  if (isNativeIos(readCap())) {
-    return exportNativePDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options).catch(() => {});
+  if (isNativeIos(readCap(options))) {
+    return exportNativePDF(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options);
   }
   const html = buildPrintHtml(playlist, allSongs, playlistSongs, bandName, seedPrefs, setDrummers, options);
   openWebPrint(html);
